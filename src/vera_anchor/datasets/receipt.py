@@ -1,6 +1,6 @@
 # ============================================================================
 # File: vera_anchor/datasets/receipt.py
-# Version: 1.0-hf-datasets-receipt-v1 
+# Version: 1.2-receipt-runtime-hardening | Python port | 2026-09-08
 # Purpose:
 #   Deterministic receipt builder for dataset anchor flows.
 # Notes:
@@ -14,8 +14,8 @@ from __future__ import annotations
 from typing import Any, Final, Mapping, cast
 
 from ..hashing.contract import hash_json_digest
-from .types import AnchorResult
-from .validators import DatasetReceiptV1
+from .types import AnchorResult, HederaNetwork
+from .validators import DatasetReceiptV1, parse_dataset_receipt_v1
 
 
 _MISSING: Final = object()
@@ -90,6 +90,7 @@ def _pick_dataset_core(core: Any) -> dict[str, Any] | None:
         {
             "id": _nullish_to_missing(_get(dataset_obj, "id")),
             "dataset_key": _nullish_to_missing(_get(dataset_obj, "dataset_key")),
+            "hedera_network": _nullish_to_missing(_get(dataset_obj, "hedera_network")),
             "org_id": _nullish_to_missing(_get(dataset_obj, "org_id")),
             "program": _nullish_to_missing(_get(dataset_obj, "program")),
             "display_name": _nullish_to_missing(_get(dataset_obj, "display_name")),
@@ -115,6 +116,7 @@ def _pick_version_core(core: Any) -> dict[str, Any] | None:
         {
             "id": _nullish_to_missing(_get(version_obj, "id")),
             "dataset_key": _nullish_to_missing(_get(version_obj, "dataset_key")),
+            "hedera_network": _nullish_to_missing(_get(version_obj, "hedera_network")),
             "version": _nullish_to_missing(_get(version_obj, "version")),
             "dataset_fingerprint": _nullish_to_missing(_get(version_obj, "dataset_fingerprint")),
             "matrix_path": _nullish_to_missing(_get(version_obj, "matrix_path")),
@@ -138,6 +140,7 @@ def _pick_published_core(core: Any) -> dict[str, Any] | None:
     return _strip_missing(
         {
             "published": _nullish_to_missing(_get(published_obj, "published")),
+            "hedera_network": _nullish_to_missing(_get(published_obj, "hedera_network")),
             "target": _nullish_to_missing(_get(published_obj, "target")),
         }
     )
@@ -200,6 +203,7 @@ def build_dataset_receipt_v1(
     *,
     mode: str,
     evidence: AnchorResult,
+    hedera_network: HederaNetwork | None = None,
     evidence_pointer: str | None = None,
     core: Mapping[str, Any] | None = None,
 ) -> DatasetReceiptV1:
@@ -243,6 +247,7 @@ def build_dataset_receipt_v1(
             "v": "v1",
             "kind": "dataset_anchor_receipt",
             "mode": mode,
+            "hedera_network": hedera_network if hedera_network is not None else _MISSING,
             "dataset_identity": dataset_identity,
             "rules": rules,
             "evidence": {
@@ -273,14 +278,12 @@ def build_dataset_receipt_v1(
         encoding="hex_lower",
     )
 
-    receipt: DatasetReceiptV1 = cast(
-        DatasetReceiptV1,
+    return parse_dataset_receipt_v1(
         {
             **body,
             "receipt_id": receipt_id,
-        },
+        }
     )
-    return receipt
 
 
 __all__ = ("build_dataset_receipt_v1",)

@@ -1,6 +1,6 @@
 # ============================================================================
 # File: vera_anchor/datasets/workflow.py
-# Version: 1.0-hf-datasets-workflow-v1 | Python port
+# Version: 1.1-hedera-network-anchor-identity | Python port | 2026-09-08
 # Purpose:
 #   Orchestrate scan -> hash -> merkle -> bundle -> fingerprints.
 # Notes:
@@ -53,16 +53,43 @@ def plan_anchor(input_value: AnchorPlanRequestV1 | Mapping[str, Any]) -> AnchorP
             code="INPUT_INVALID",
         )
 
-    # plan_id should not depend on machine-specific absolute paths
+    # Content evidence remains network-independent. Only ledger-bound plans include
+    # Hedera network identity, preserving v1 plan IDs for legacy/implicit-network calls.
+    hedera_network = (
+        parsed.hedera_network
+        if parsed.mode == "register_and_anchor"
+        else None
+    )
+    plan_value: dict[str, Any] = {
+        "dataset_key": dataset_key,
+        "version_label": (
+            parsed.identity.version_label
+            if parsed.identity.version_label is not None
+            else None
+        ),
+        "program": (
+            parsed.identity.program
+            if parsed.identity.program is not None
+            else None
+        ),
+        "rules": parsed.rules.to_dict() if parsed.rules is not None else None,
+        "mode": parsed.mode,
+        "issue_certificate": (
+            parsed.issue_certificate
+            if isinstance(parsed.issue_certificate, bool)
+            else None
+        ),
+    }
+    if hedera_network is not None:
+        plan_value["hedera_network"] = hedera_network
+
     plan_id = hash_json_digest(
-        domain="va:dataset:plan:v1",
-        value={
-            "dataset_key": dataset_key,
-            "version_label": parsed.identity.version_label if parsed.identity.version_label is not None else None,
-            "program": parsed.identity.program if parsed.identity.program is not None else None,
-            "rules": parsed.rules.to_dict() if parsed.rules is not None else None,
-            "mode": parsed.mode,
-        },
+        domain=(
+            "va:dataset:plan:v2"
+            if hedera_network is not None
+            else "va:dataset:plan:v1"
+        ),
+        value=plan_value,
         alg="sha3-512",
         encoding="hex_lower",
     )
@@ -77,6 +104,7 @@ def plan_anchor(input_value: AnchorPlanRequestV1 | Mapping[str, Any]) -> AnchorP
         dataset_key=dataset_key,
         plan_id=plan_id,
         steps=steps,
+        hedera_network=hedera_network,
     )
 
 
@@ -119,6 +147,8 @@ async def execute_anchor(
 
     bd = bundle_digest(bundle)
     fp = dataset_fingerprint(bundle)
+    # This remains a content-evidence idempotency key. Hash Factory derives a
+    # separate network-bound operation key before any Core mutation.
     idem = idempotency_key(dataset_key, fp)
 
     return AnchorResult(

@@ -1,6 +1,6 @@
 # ============================================================================
 # File: vera_anchor/ingest/execute.py
-# Version: 1.0-hf-ingest-execute-v1 | Python port
+# Version: 1.1-hf-ingest-hedera-network-plan-v1 | Python port | 2026-09-09
 # Purpose:
 #   Orchestrate normalize -> scan -> hash -> merkle -> bundle for generic ingest.
 # Notes:
@@ -27,6 +27,7 @@ from .bundle import (
 from .errors import IngestError
 from .file_hash import build_path_hash, hash_scanned_file
 from .json_norm import normalize_json_value
+from .leaf import build_ingest_leaf_hash
 from .merkle import merkle_root_from_items
 from .path_norm import normalize_rel_path
 from .scan import ScanProgress, scan_ingest_files
@@ -68,33 +69,6 @@ def _file_name_only(path_value: str) -> str:
     return normalize_rel_path(base)
 
 
-def _build_leaf_hash(
-    *,
-    item_kind: IngestItemKind,
-    bytes_count: int,
-    sha3_512: str,
-    path_rel: Optional[str] = None,
-    path_hash: Optional[str] = None,
-    media_type: Optional[str] = None,
-) -> str:
-    value: dict[str, object] = {
-        "item_kind": item_kind,
-        "bytes": bytes_count,
-        "sha3_512": sha3_512,
-    }
-    if path_rel:
-        value["path_rel"] = path_rel
-    if path_hash:
-        value["path_hash"] = path_hash
-    if media_type:
-        value["media_type"] = media_type
-
-    return hash_json(
-        domain="va:ingest:leaf:v1",
-        value=value,
-        alg="sha3-512",
-        encoding="hex_lower",
-    ).digest
 
 
 def _item_path_fields(path_rel: str, redact_paths: bool) -> dict[str, str]:
@@ -129,7 +103,7 @@ def _execute_json(material: JsonMaterial) -> tuple[IngestItem, ...]:
         encoding="hex_lower",
     ).digest
 
-    leaf_hash = _build_leaf_hash(
+    leaf_hash = build_ingest_leaf_hash(
         item_kind="json",
         media_type=media_type,
         bytes_count=normalized.bytes,
@@ -163,7 +137,7 @@ def _execute_text(material: TextMaterial) -> tuple[IngestItem, ...]:
         encoding="hex_lower",
     ).digest
 
-    leaf_hash = _build_leaf_hash(
+    leaf_hash = build_ingest_leaf_hash(
         item_kind="text",
         media_type=media_type,
         bytes_count=normalized.bytes,
@@ -243,7 +217,7 @@ def _execute_single_file(
     path_rel = cast(Optional[str], path_fields.get("path_rel"))
     path_hash = cast(Optional[str], path_fields.get("path_hash"))
 
-    leaf_hash = _build_leaf_hash(
+    leaf_hash = build_ingest_leaf_hash(
         item_kind="file",
         path_rel=path_rel,
         path_hash=path_hash,
@@ -304,7 +278,7 @@ def _execute_file_set(
         path_rel = cast(Optional[str], path_fields.get("path_rel"))
         path_hash = cast(Optional[str], path_fields.get("path_hash"))
 
-        leaf_hash = _build_leaf_hash(
+        leaf_hash = build_ingest_leaf_hash(
             item_kind="file",
             path_rel=path_rel,
             path_hash=path_hash,
@@ -377,19 +351,36 @@ def plan_ingest(input_value: IngestExecuteRequestV1) -> IngestPlan:
         else None
     )
 
+    hedera_network = (
+        parsed.hedera_network
+        if parsed.mode == "register_and_anchor"
+        else None
+    )
+
+    plan_value: dict[str, object] = {
+        "object_key": object_key,
+        "object_kind": parsed.identity.object_kind,
+        "version_label": parsed.identity.version_label,
+        "program": parsed.identity.program,
+        "mode": parsed.mode,
+        "material_kind": parsed.material.kind,
+        "rules": rules,
+        "domain": parsed.domain,
+        "proof_date": parsed.proof_date,
+        "issue_certificate": (
+            parsed.issue_certificate
+            if isinstance(parsed.issue_certificate, bool)
+            else None
+        ),
+    }
+
     plan_id = hash_json_digest(
-        domain="va:ingest:plan:v1",
-        value={
-            "object_key": object_key,
-            "object_kind": parsed.identity.object_kind,
-            "version_label": parsed.identity.version_label,
-            "program": parsed.identity.program,
-            "mode": parsed.mode,
-            "material_kind": parsed.material.kind,
-            "rules": rules,
-            "domain": parsed.domain,
-            "proof_date": parsed.proof_date,
-        },
+        domain="va:ingest:plan:v2" if hedera_network is not None else "va:ingest:plan:v1",
+        value=(
+            {**plan_value, "hedera_network": hedera_network}
+            if hedera_network is not None
+            else plan_value
+        ),
         alg="sha3-512",
         encoding="hex_lower",
     )
@@ -411,8 +402,8 @@ def plan_ingest(input_value: IngestExecuteRequestV1) -> IngestPlan:
         object_key=object_key,
         plan_id=plan_id,
         steps=steps,
+        hedera_network=hedera_network,
     )
-
 
 def execute_ingest(
     input_value: IngestInput,

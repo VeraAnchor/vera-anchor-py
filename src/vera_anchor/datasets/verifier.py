@@ -232,15 +232,20 @@ def verify_dataset_receipt(receipt: Any) -> DatasetVerifyResult:
             )
         )
 
+    computed = {
+        "receipt_id": receipt_id,
+        "idempotency_key": idem,
+    }
+
+    hedera_network = parsed.get("hedera_network")
+    if hedera_network is not None:
+        computed["hedera_network"] = hedera_network
+
     return DatasetVerifyResult(
         ok=len(mismatches) == 0,
         mismatches=tuple(mismatches),
-        computed={
-            "receipt_id": receipt_id,
-            "idempotency_key": idem,
-        },
+        computed=computed,
     )
-
 
 def verify_submitted_anchor_evidence(
     *,

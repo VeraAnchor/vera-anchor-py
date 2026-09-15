@@ -4,6 +4,8 @@
 #   Smoke test for local-only dataset execution in the Python port.
 # Notes:
 #   - Mirrors the JS test script behavior closely.
+#   - Hedera network is an optional future submit target only; it is not part of
+#     local content evidence or the local hash-only receipt.
 #   - Prints summary, full receipt, full evidence, and page-ready values.
 # ============================================================================
 
@@ -20,20 +22,27 @@ import asyncio
 import json
 import os
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, cast
 
 from vera_anchor.datasets.remote import (
     ExecuteDatasetAnchorLocalOnlyInput,
     execute_dataset_anchor_local_only,
 )
-from vera_anchor.datasets.types import DatasetIdentity
+from vera_anchor.datasets.types import DatasetIdentity, HederaNetwork
 
 
 TEST_ROOT_DIR = os.getenv("TEST_ROOT_DIR", "").strip()
-TEST_DATASET_KEY = os.getenv("TEST_DATASET_KEY", "hf_local_test_dataset_001").strip()
+TEST_DATASET_KEY = os.getenv(
+    "TEST_DATASET_KEY",
+    "hf_local_test_dataset_001",
+).strip()
 TEST_PROGRAM = os.getenv("TEST_PROGRAM", "program").strip()
 TEST_VERSION_LABEL = os.getenv("TEST_VERSION_LABEL", "v1").strip()
-TEST_EVIDENCE_POINTER = os.getenv("TEST_EVIDENCE_POINTER", f"file://{TEST_ROOT_DIR}").strip()
+TEST_HEDERA_NETWORK = os.getenv("TEST_HEDERA_NETWORK", "").strip()
+TEST_EVIDENCE_POINTER = os.getenv(
+    "TEST_EVIDENCE_POINTER",
+    f"file://{TEST_ROOT_DIR}",
+).strip()
 
 
 if not TEST_ROOT_DIR:
@@ -42,6 +51,17 @@ if not TEST_ROOT_DIR:
 
 def today_utc_date() -> str:
     return datetime.now(timezone.utc).date().isoformat()
+
+
+def parse_optional_hedera_network(value: str) -> HederaNetwork | None:
+    network = str(value or "").strip().lower()
+    if not network:
+        return None
+    if network not in ("testnet", "mainnet"):
+        raise RuntimeError(
+            "TEST_HEDERA_NETWORK must be testnet, mainnet, or empty"
+        )
+    return cast(HederaNetwork, network)
 
 
 def to_jsonable(value: Any) -> Any:
@@ -60,6 +80,10 @@ def to_jsonable(value: Any) -> Any:
 async def main() -> None:
     print("\n[1] Running local-only dataset execution...\n")
 
+    # Network is intentionally not passed into local evidence execution. Dataset
+    # content identity must remain identical regardless of the eventual ledger.
+    hedera_network = parse_optional_hedera_network(TEST_HEDERA_NETWORK)
+
     result = await execute_dataset_anchor_local_only(
         ExecuteDatasetAnchorLocalOnlyInput(
             identity=DatasetIdentity(
@@ -75,6 +99,12 @@ async def main() -> None:
 
     evidence = result.local.evidence
     receipt = result.local.receipt
+    receipt_json = dict(receipt)
+
+    if receipt_json.get("hedera_network") is not None:
+        raise RuntimeError(
+            "Local hash-only receipt unexpectedly contains hedera_network"
+        )
 
     metadata_for_page = {
         "source": "hf-local-package",
@@ -82,9 +112,8 @@ async def main() -> None:
     }
 
     evidence_json = to_jsonable(evidence)
-    receipt_json = dict(receipt)
 
-    page_ready = {
+    page_ready: dict[str, Any] = {
         "datasetKey": TEST_DATASET_KEY,
         "program": TEST_PROGRAM,
         "versionLabel": TEST_VERSION_LABEL,
@@ -93,11 +122,18 @@ async def main() -> None:
         "evidenceText": json.dumps(evidence_json, indent=2),
     }
 
+    if hedera_network is not None:
+        page_ready["hederaNetwork"] = hedera_network
+
     print("[local summary]")
     print(
         json.dumps(
             {
                 "dataset_key": evidence.dataset_key,
+                "planned_submit_hedera_network": hedera_network,
+                "local_receipt_hedera_network": receipt_json.get(
+                    "hedera_network"
+                ),
                 "dataset_fingerprint": evidence.dataset_fingerprint,
                 "bundle_digest": evidence.bundle_digest,
                 "merkle_root": evidence.merkle_root,
@@ -127,6 +163,11 @@ async def main() -> None:
     print(page_ready["program"])
     print("\nversionLabel:")
     print(page_ready["versionLabel"])
+    print(
+        "\nhederaNetwork "
+        "(optional future submit target; not part of local evidence):"
+    )
+    print(page_ready.get("hederaNetwork", ""))
     print("\nevidencePointer:")
     print(page_ready["evidencePointer"])
     print("\nmetadataText:")

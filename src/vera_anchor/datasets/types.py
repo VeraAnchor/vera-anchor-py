@@ -1,5 +1,5 @@
 # vera_anchor/datasets/types.py
-# Version: 1.0-hf-datasets-types-v1 | Python port
+# Version: 1.1-hedera-network-anchor-identity | Python port | 2026-09-08
 # Purpose:
 #   Public types for dataset anchoring workflow + bundle manifest.
 
@@ -10,6 +10,7 @@ from typing import Any, Final, Literal, Mapping, Optional
 
 
 DatasetAnchorMode = Literal["hash_only", "register_and_anchor"]
+HederaNetwork = Literal["testnet", "mainnet"]
 AnchorPlanStep = Literal[
     "scan",
     "hash",
@@ -142,13 +143,17 @@ class AnchorPlan:
     dataset_key: str
     plan_id: str
     steps: tuple[AnchorPlanStep, ...]
+    hedera_network: Optional[HederaNetwork] = None
 
     def to_dict(self) -> dict[str, object]:
-        return {
+        out: dict[str, object] = {
             "dataset_key": self.dataset_key,
-            "plan_id": self.plan_id,
-            "steps": list(self.steps),
         }
+        if self.hedera_network is not None:
+            out["hedera_network"] = self.hedera_network
+        out["plan_id"] = self.plan_id
+        out["steps"] = list(self.steps)
+        return out
 
 
 @dataclass(frozen=True)
@@ -324,6 +329,7 @@ class AnchorSubmitInput:
     identity: DatasetIdentity
     evidence: SubmittedAnchorEvidence
     evidence_pointer: str
+    hedera_network: Optional[HederaNetwork] = None
     display_name: Optional[str] = None
     metadata: Optional[Mapping[str, Any]] = None
     publish_visibility: Optional[PublishVisibility] = None
@@ -337,6 +343,8 @@ class AnchorSubmitInput:
             "evidence": self.evidence.to_dict(),
             "evidence_pointer": self.evidence_pointer,
         }
+        if self.hedera_network is not None:
+            out["hedera_network"] = self.hedera_network
         if self.display_name is not None:
             out["display_name"] = self.display_name
         if self.metadata is not None:
@@ -352,6 +360,7 @@ class AnchorSubmitInput:
 
 __all__ = (
     "DatasetAnchorMode",
+    "HederaNetwork",
     "AnchorPlanStep",
     "BundleVersion",
     "HashFactoryContractId",

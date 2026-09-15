@@ -1,0 +1,17 @@
+{
+  "manifest_schema": "vera.dataset.conformance.manifest.v1",
+  "vector_schema": "vera.dataset.conformance.v1",
+  "vector_file": "dataset-v1-vectors.json",
+  "vector_sha256": "f0196b41c480b335973203dc5d71a2c021dcb0169ae371dc3be3928b6e8c92fb",
+  "cases": [
+    "basic-v1",
+    "realistic-multifile-v1",
+    "redacted-paths-v1",
+    "zero-byte-v1"
+  ],
+  "notes": {
+    "vector_sha256": "Distribution-integrity digest only; not part of the Dataset cryptographic contract.",
+    "network_identity": "Content evidence is network-independent; explicit register-and-anchor plans and receipts are network-bound.",
+    "zero_byte_files": "Empty datasets are invalid; zero-byte regular files are valid Dataset v1 inputs and participate normally in hashing and Merkle evidence."
+  }
+}

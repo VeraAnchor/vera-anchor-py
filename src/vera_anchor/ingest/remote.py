@@ -1,6 +1,6 @@
 # ============================================================================
 # File: vera_anchor/ingest/remote.py
-# Version: 1.2-hf-ingest-remote-local-lib-submit-hardened | Python port
+# Version: 1.3-hf-ingest-remote-hedera-network-v1 | Python port | 2026-09-09
 # Purpose:
 #   Local-lib remote helpers for ingest flows.
 #   - Local-only execute + receipt
@@ -22,7 +22,7 @@ from typing import Any, Mapping, NotRequired, TypedDict, cast
 from ..client import HfLocalClientConfig, post_json
 from .execute import ExecuteHooks, execute_ingest
 from .receipt import IngestReceiptV1, build_ingest_receipt_v1
-from .types import IngestInput, IngestMode, IngestPlan, IngestPlanStep, IngestResult
+from .types import HederaNetwork, IngestInput, IngestMode, IngestPlan, IngestPlanStep, IngestResult
 from .validators import (
     IngestExecuteRequestV1,
     IngestPlanRequestV1,
@@ -57,6 +57,7 @@ class IngestVerifyRemoteBlock(TypedDict, total=False):
 
 class IngestExecuteRemoteResponse(TypedDict):
     mode: IngestMode
+    hedera_network: NotRequired[HederaNetwork]
     evidence: Mapping[str, Any]
     receipt: Mapping[str, Any]
     core: NotRequired[IngestRemoteCore]
@@ -64,14 +65,24 @@ class IngestExecuteRemoteResponse(TypedDict):
 
 class IngestSubmitRemoteResponse(TypedDict):
     mode: str
+    hedera_network: NotRequired[HederaNetwork]
     evidence: Mapping[str, Any]
     receipt: Mapping[str, Any]
     core: NotRequired[IngestRemoteCore]
 
 
+class IngestNetworkBindingRemoteBlock(TypedDict):
+    ok: bool
+    requested: HederaNetwork
+    actual: HederaNetwork | None
+    status: str
+
+
 class IngestVerifyRemoteResponse(TypedDict, total=False):
     receipt_verify: IngestVerifyRemoteBlock
     bundle_verify: IngestVerifyRemoteBlock
+    artifact_binding: IngestVerifyRemoteBlock
+    network_binding: IngestNetworkBindingRemoteBlock
     local_verify: IngestVerifyRemoteBlock
 
 
@@ -171,10 +182,13 @@ def _coerce_remote_ingest_plan(value: Any) -> IngestPlan:
         raise TypeError("remote_plan_invalid")
 
     steps = tuple(str(step).strip() for step in steps_raw)
+    hedera_network = _normalize_hedera_network(value.get("hedera_network"))
+
     return IngestPlan(
         object_key=object_key,
         plan_id=plan_id,
         steps=cast(tuple[IngestPlanStep, ...], steps),
+        hedera_network=hedera_network,
     )
 
 
@@ -190,6 +204,20 @@ def _make_error(
     if detail is not None:
         setattr(err, "detail", detail)
     return err
+
+
+def _normalize_hedera_network(value: Any) -> HederaNetwork | None:
+    if value is None or str(value).strip() == "":
+        return None
+
+    network = str(value).strip().lower()
+    if network not in ("testnet", "mainnet"):
+        raise _make_error(
+            "unsupported_hedera_network",
+            code="UNSUPPORTED_HEDERA_NETWORK",
+        )
+
+    return cast(HederaNetwork, network)
 
 
 def _serialize_verify_mismatches(mismatches: Any) -> list[Any]:
@@ -253,8 +281,11 @@ async def submit_ingest_remote(
 async def verify_ingest_remote(
     config: HfLocalClientConfig,
     req: IngestVerifyRequestV1,
+    *,
+    hedera_network: HederaNetwork | str | None = None,
 ) -> IngestVerifyRemoteResponse:
     parsed = parse_ingest_verify_request_v1(req)
+    network = _normalize_hedera_network(hedera_network)
 
     body: dict[str, Any] = {}
     if parsed.receipt is not None:
@@ -264,13 +295,18 @@ async def verify_ingest_remote(
     if parsed.root_dir is not None:
         body["root_dir"] = parsed.root_dir
 
+    route = (
+        f"/v1/ingest/verify?hedera_network={network}"
+        if network is not None
+        else "/v1/ingest/verify"
+    )
+
     raw = await post_json(
         config,
-        "/v1/ingest/verify",
+        route,
         body,
     )
     return cast(IngestVerifyRemoteResponse, raw)
-
 
 async def execute_ingest_local_only(
     input_value: ExecuteIngestLocalOnlyInput,
@@ -285,11 +321,6 @@ async def execute_ingest_local_only(
         domain=parsed.domain if parsed.domain is not None else None,
         proof_date=parsed.proof_date if parsed.proof_date is not None else None,
         evidence_pointer=_normalize_file_pointer(parsed) or None,
-        issue_certificate_requested=(
-            parsed.issue_certificate
-            if isinstance(parsed.issue_certificate, bool)
-            else None
-        ),
         metadata=parsed.metadata if parsed.metadata is not None else None,
         core=None,
     )
@@ -352,6 +383,9 @@ async def execute_ingest_local_then_submit(
         "proof_date": cast(str, parsed.proof_date),
     }
 
+    if parsed.hedera_network is not None:
+        remote_request["hedera_network"] = parsed.hedera_network
+
     if parsed.metadata:
         remote_request["metadata"] = _to_plain_data(parsed.metadata)
 
@@ -374,6 +408,7 @@ __all__ = [
     "IngestProgressHooks",
     "IngestRemoteCore",
     "IngestVerifyRemoteBlock",
+    "IngestNetworkBindingRemoteBlock",
     "IngestExecuteRemoteResponse",
     "IngestSubmitRemoteResponse",
     "IngestVerifyRemoteResponse",

@@ -1,0 +1,12 @@
+{
+  "manifest_schema": "vera.ingest.conformance.manifest.v1",
+  "vector_schema": "vera.ingest.conformance.v1",
+  "vector_file": "ingest-v1-vectors.json",
+  "vector_sha256": "4f195305ab720f2a66c2c9d02906306c905d28ace76951bd900a930ea4bf111e",
+  "cases": [
+    "json-v1",
+    "text-v1",
+    "file-v1",
+    "file-set-v1"
+  ]
+}

@@ -1,6 +1,6 @@
 # ============================================================================
 # File: vera_anchor/datasets/remote.py
-# Version: 1.0-hf-datasets-remote-v1 | Python port
+# Version: 1.1-hedera-network-anchor-identity | Python port | 2026-09-08
 # Purpose:
 #   Local-lib remote helpers for dataset anchor flows.
 # Notes:
@@ -17,7 +17,7 @@ from typing import Any, Mapping, TypedDict, Literal, cast
 
 from ..client import HfLocalClientConfig, post_json
 from .receipt import build_dataset_receipt_v1
-from .types import AnchorResult, DatasetIdentity, DatasetRules
+from .types import AnchorResult, DatasetIdentity, DatasetRules, HederaNetwork
 from .validators import (
     AnchorPlanRequestV1,
     AnchorSubmitRequestV1,
@@ -33,10 +33,17 @@ from .workflow import ExecuteAnchorHooks, execute_anchor
 _RE_URL_SCHEME = re.compile(r"^[a-z]+://", re.IGNORECASE)
 
 
-class DatasetAnchorPlanRemoteResponse(TypedDict):
+class _DatasetAnchorPlanRemoteResponseRequired(TypedDict):
     dataset_key: str
     plan_id: str
     steps: list[str]
+
+
+class DatasetAnchorPlanRemoteResponse(
+    _DatasetAnchorPlanRemoteResponseRequired,
+    total=False,
+):
+    hedera_network: HederaNetwork
 
 
 class DatasetAnchorReplayBlock(TypedDict, total=False):
@@ -56,6 +63,7 @@ class DatasetAnchorSubmitRemoteCore(TypedDict, total=False):
 
 class DatasetAnchorSubmitRemoteResponse(TypedDict, total=False):
     mode: Literal["register_and_anchor"]
+    hedera_network: HederaNetwork
     evidence: dict[str, Any]
     receipt: DatasetReceiptV1
     core: DatasetAnchorSubmitRemoteCore
@@ -101,6 +109,7 @@ class ExecuteDatasetAnchorLocalThenSubmitInput:
     identity: DatasetIdentity
     root_dir: str
     evidence_pointer: str
+    hedera_network: HederaNetwork | None = None
     rules: DatasetRules | None = None
     display_name: str | None = None
     metadata: Mapping[str, Any] | None = None
@@ -251,6 +260,9 @@ async def execute_dataset_anchor_local_then_submit(
         "evidence": local.local.evidence.to_dict(),
         "evidence_pointer": input_value.evidence_pointer,
     }
+
+    if input_value.hedera_network is not None:
+        submit_req["hedera_network"] = input_value.hedera_network
 
     # display_name: omit on falsy string
     # metadata: include when provided, even if empty object

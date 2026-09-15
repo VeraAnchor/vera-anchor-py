@@ -1,5 +1,5 @@
 # vera_anchor/ingest/types.py
-# Version: 1.0-hf-ingest-types-v1 | Python port
+# Version: 1.1-hf-ingest-hedera-network-types-v1 | Python port | 2026-09-09
 # Purpose:
 #   Public types for local-first generic ingest workflows.
 # Notes:
@@ -14,6 +14,7 @@ IngestMode = Literal["hash_only", "merkle_only", "register_and_anchor"]
 IngestObjectKind = Literal["json", "text", "file", "file_set"]
 IngestMaterialKind = Literal["json", "text", "file", "file_set"]
 IngestItemKind = Literal["json", "text", "file"]
+HederaNetwork = Literal["testnet", "mainnet"]
 
 IngestPlanStep = Literal[
     "normalize",
@@ -213,6 +214,7 @@ class IngestInput:
     evidence_pointer: Optional[str] = None
     domain: Optional[str] = None
     proof_date: Optional[str] = None
+    hedera_network: Optional[HederaNetwork] = None
     issue_certificate: Optional[bool] = None
 
     def to_dict(self) -> dict[str, object]:
@@ -229,6 +231,8 @@ class IngestInput:
             out["domain"] = self.domain
         if self.proof_date is not None:
             out["proof_date"] = self.proof_date
+        if self.hedera_network is not None:
+            out["hedera_network"] = self.hedera_network
         if self.issue_certificate is not None:
             out["issue_certificate"] = self.issue_certificate
         return out
@@ -239,13 +243,17 @@ class IngestPlan:
     object_key: str
     plan_id: str
     steps: tuple[IngestPlanStep, ...]
+    hedera_network: Optional[HederaNetwork] = None
 
     def to_dict(self) -> dict[str, object]:
-        return {
+        out: dict[str, object] = {
             "object_key": self.object_key,
-            "plan_id": self.plan_id,
-            "steps": list(self.steps),
         }
+        if self.hedera_network is not None:
+            out["hedera_network"] = self.hedera_network
+        out["plan_id"] = self.plan_id
+        out["steps"] = list(self.steps)
+        return out
 
 
 @dataclass(frozen=True)

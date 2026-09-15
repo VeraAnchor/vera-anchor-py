@@ -1,6 +1,6 @@
 # ============================================================================
 # File: vera_anchor/ingest/verifier.py
-# Version: 1.0-hf-ingest-verifier-v1 | Python port
+# Version: 1.3-hf-ingest-receipt-network-consistency | Python port | 2026-09-09
 # Purpose:
 #   Verify ingest bundles / receipts and optionally verify file-set material
 #   against a local directory.
@@ -19,9 +19,10 @@ from ..hashing.contract import hash_json_digest
 from .bundle import ingest_bundle_digest, ingest_fingerprint, ingest_idempotency_key
 from .errors import IngestError
 from .execute import execute_ingest
+from .leaf import build_ingest_leaf_hash
 from .merkle import merkle_root_from_items
 from .receipt import IngestReceiptV1
-from .types import IngestBundleV1, IngestIdentity, IngestResult
+from .types import HederaNetwork, IngestBundleV1, IngestIdentity, IngestItem, IngestResult
 from .validators import parse_ingest_bundle_v1, parse_ingest_receipt_v1
 
 
@@ -124,11 +125,89 @@ def _sum_item_bytes(bundle: IngestBundleV1) -> int | float:
     return total
 
 
+def _is_plain_object(value: Any) -> bool:
+    return isinstance(value, Mapping)
+
+
+def _collect_receipt_network_claims(
+    receipt: IngestReceiptV1,
+) -> tuple[tuple[str, Any, HederaNetwork | None], ...]:
+    claims: list[tuple[str, Any, HederaNetwork | None]] = []
+
+    def add(field: str, raw: Any) -> None:
+        if raw is None or str(raw).strip() == "":
+            return
+
+        normalized = str(raw).strip().lower()
+        network = (
+            normalized
+            if normalized in ("testnet", "mainnet")
+            else None
+        )
+        claims.append((field, raw, network))
+
+    def add_projected_anchor(prefix: str, value: Any) -> None:
+        if not _is_plain_object(value):
+            return
+
+        add(
+            f"{prefix}.hedera_network",
+            value.get("hedera_network", value.get("network")),
+        )
+
+        for nested_key in ("anchor", "publish"):
+            nested = value.get(nested_key)
+            if _is_plain_object(nested):
+                add(
+                    f"{prefix}.{nested_key}.hedera_network",
+                    nested.get("hedera_network", nested.get("network")),
+                )
+
+    core = receipt.get("core")
+    if _is_plain_object(core):
+        add_projected_anchor("core.receipt_anchor", core.get("receipt_anchor"))
+        add_projected_anchor("core.root_anchor", core.get("root_anchor"))
+
+    return tuple(claims)
+
+
 def verify_ingest_bundle(bundle: Any) -> IngestVerifyResult:
     parsed = parse_ingest_bundle_v1(_as_parser_input(bundle))
     mismatches: list[IngestVerifyMismatch] = []
 
-    recomputed_merkle = merkle_root_from_items(parsed.items) if parsed.merkle is not None else None
+    recomputed_items: list[IngestItem] = []
+    for index, item in enumerate(parsed.items):
+        leaf_hash = build_ingest_leaf_hash(
+            item_kind=item.item_kind,
+            path_rel=item.path_rel,
+            path_hash=item.path_hash,
+            media_type=item.media_type,
+            bytes_count=item.bytes,
+            sha3_512=item.sha3_512,
+        )
+
+        if item.leaf_hash != leaf_hash:
+            mismatches.append(
+                _mismatch(f"items[{index}].leaf_hash", leaf_hash, item.leaf_hash)
+            )
+
+        recomputed_items.append(
+            IngestItem(
+                item_kind=item.item_kind,
+                path_rel=item.path_rel,
+                path_hash=item.path_hash,
+                media_type=item.media_type,
+                bytes=item.bytes,
+                sha3_512=item.sha3_512,
+                leaf_hash=leaf_hash,
+            )
+        )
+
+    recomputed_merkle = (
+        merkle_root_from_items(recomputed_items)
+        if parsed.merkle is not None
+        else None
+    )
     recomputed_bundle_digest = ingest_bundle_digest(parsed)
     recomputed_fingerprint = ingest_fingerprint(parsed)
     recomputed_idem = ingest_idempotency_key(
@@ -174,7 +253,6 @@ def verify_ingest_bundle(bundle: Any) -> IngestVerifyResult:
         computed=computed,
     )
 
-
 def verify_ingest_receipt(receipt: Any) -> IngestVerifyResult:
     parsed = parse_ingest_receipt_v1(_as_parser_input(receipt))
     mismatches: list[IngestVerifyMismatch] = []
@@ -198,15 +276,98 @@ def verify_ingest_receipt(receipt: Any) -> IngestVerifyResult:
             )
         )
 
+    receipt_network = parsed.get("hedera_network")
+    network_claims = _collect_receipt_network_claims(parsed)
+    valid_networks: list[HederaNetwork] = []
+
+    for field, raw, network in network_claims:
+        if network is None:
+            mismatches.append(_mismatch(field, "testnet|mainnet", raw))
+            continue
+        valid_networks.append(network)
+
+    observed_networks: list[HederaNetwork] = []
+    for network in valid_networks:
+        if network not in observed_networks:
+            observed_networks.append(network)
+
+    if len(observed_networks) > 1:
+        mismatches.append(
+            _mismatch(
+                "core.hedera_network",
+                receipt_network or observed_networks[0],
+                observed_networks,
+            )
+        )
+    elif (
+        receipt_network is not None
+        and observed_networks
+        and observed_networks[0] != receipt_network
+    ):
+        mismatches.append(
+            _mismatch("core.hedera_network", receipt_network, observed_networks[0])
+        )
+
+    computed: dict[str, Any] = {
+        "receipt_id": recomputed_receipt_id,
+        "idempotency_key": recomputed_idem,
+    }
+    if receipt_network is not None:
+        computed["hedera_network"] = receipt_network
+    if observed_networks:
+        computed["observed_hedera_networks"] = list(observed_networks)
+
     return IngestVerifyResult(
         ok=len(mismatches) == 0,
         mismatches=tuple(mismatches),
-        computed={
-            "receipt_id": recomputed_receipt_id,
-            "idempotency_key": recomputed_idem,
-        },
+        computed=computed,
     )
 
+
+def verify_ingest_artifact_binding(
+    *,
+    receipt: Any,
+    bundle: Any,
+) -> IngestVerifyResult:
+    parsed_receipt = parse_ingest_receipt_v1(_as_parser_input(receipt))
+    parsed_bundle = parse_ingest_bundle_v1(_as_parser_input(bundle))
+    bundle_check = verify_ingest_bundle(parsed_bundle)
+    mismatches: list[IngestVerifyMismatch] = list(bundle_check.mismatches)
+    computed = bundle_check.computed or {}
+
+    def compare(field: str, expected: Any, actual: Any) -> None:
+        expected_value = expected if expected is not None else None
+        actual_value = actual if actual is not None else None
+        if expected_value != actual_value:
+            mismatches.append(_mismatch(field, expected_value, actual_value))
+
+    compare("identity.object_key", parsed_bundle.identity.object_key, parsed_receipt["identity"]["object_key"])
+    compare("identity.object_kind", parsed_bundle.identity.object_kind, parsed_receipt["identity"]["object_kind"])
+    compare("identity.version_label", parsed_bundle.identity.version_label, parsed_receipt["identity"].get("version_label"))
+    compare("identity.program", parsed_bundle.identity.program, parsed_receipt["identity"].get("program"))
+    compare("evidence.bundle_digest", computed.get("bundle_digest"), parsed_receipt["evidence"]["bundle_digest"])
+    compare("evidence.fingerprint", computed.get("fingerprint"), parsed_receipt["evidence"]["fingerprint"])
+    compare("evidence.merkle_root", computed.get("merkle_root"), parsed_receipt["evidence"].get("merkle_root"))
+    compare("evidence.idempotency_key", computed.get("idempotency_key"), parsed_receipt["evidence"]["idempotency_key"])
+    compare("evidence.item_count", computed.get("item_count"), parsed_receipt["evidence"]["item_count"])
+    compare("evidence.total_bytes", computed.get("total_bytes"), parsed_receipt["evidence"]["total_bytes"])
+
+    return IngestVerifyResult(
+        ok=bundle_check.ok and len(mismatches) == 0,
+        mismatches=tuple(mismatches),
+        computed={
+            "object_key": parsed_bundle.identity.object_key,
+            "object_kind": parsed_bundle.identity.object_kind,
+            "version_label": parsed_bundle.identity.version_label,
+            "program": parsed_bundle.identity.program,
+            "bundle_digest": computed.get("bundle_digest"),
+            "fingerprint": computed.get("fingerprint"),
+            "merkle_root": computed.get("merkle_root"),
+            "idempotency_key": computed.get("idempotency_key"),
+            "item_count": computed.get("item_count"),
+            "total_bytes": computed.get("total_bytes"),
+        },
+    )
 
 def verify_submitted_ingest_evidence(
     *,
@@ -225,7 +386,10 @@ def verify_submitted_ingest_evidence(
     recomputed_bundle_digest = ingest_bundle_digest(bundle)
     recomputed_fingerprint = ingest_fingerprint(bundle)
     recomputed_merkle_root = (
-        merkle_root_from_items(bundle.items).root if bundle.merkle is not None else None
+        str(bundle_check.computed["merkle_root"])
+        if bundle_check.computed is not None
+        and isinstance(bundle_check.computed.get("merkle_root"), str)
+        else None
     )
     recomputed_idem = ingest_idempotency_key(
         str(bundle.identity.object_key),
@@ -363,6 +527,13 @@ def verify_ingest_file_set_against_receipt_or_bundle(
         else None
     )
 
+    if parsed_receipt is not None and parsed_bundle is not None:
+        binding = verify_ingest_artifact_binding(
+            receipt=parsed_receipt,
+            bundle=parsed_bundle,
+        )
+        mismatches.extend(binding.mismatches)
+
     identity = (
         parsed_receipt["identity"]
         if parsed_receipt is not None
@@ -486,9 +657,10 @@ def verify_ingest_file_set_against_receipt_or_bundle(
 
         recomputed_bundle_digest = ingest_bundle_digest(parsed_bundle)
         recomputed_fingerprint = ingest_fingerprint(parsed_bundle)
-        recomputed_merkle = (
-            merkle_root_from_items(parsed_bundle.items)
-            if parsed_bundle.merkle is not None
+        recomputed_merkle_root = (
+            str(bundle_check.computed["merkle_root"])
+            if bundle_check.computed is not None
+            and isinstance(bundle_check.computed.get("merkle_root"), str)
             else None
         )
 
@@ -503,12 +675,12 @@ def verify_ingest_file_set_against_receipt_or_bundle(
             )
 
         if (local.merkle_root if local.merkle_root is not None else None) != (
-            recomputed_merkle.root if recomputed_merkle is not None else None
+            recomputed_merkle_root if recomputed_merkle_root is not None else None
         ):
             mismatches.append(
                 _mismatch(
                     "local.merkle_root",
-                    recomputed_merkle.root if recomputed_merkle is not None else None,
+                    recomputed_merkle_root if recomputed_merkle_root is not None else None,
                     local.merkle_root if local.merkle_root is not None else None,
                 )
             )
@@ -532,6 +704,7 @@ __all__ = [
     "IngestVerifyResult",
     "verify_ingest_bundle",
     "verify_ingest_receipt",
+    "verify_ingest_artifact_binding",
     "verify_submitted_ingest_evidence",
     "verify_ingest_file_set_against_receipt_or_bundle",
 ]

@@ -3,8 +3,10 @@
 # Purpose:
 #   Smoke test for local-only ingest execution in the Python port.
 # Notes:
-#   - Mirrors the JS ingest script behavior closely.
+#   - Mirrors the finalized JS ingest local-only smoke behavior.
 #   - Supports file_set, file, text, and json materials.
+#   - Hedera network is an optional future submit target only; it is not part of
+#     local content evidence or the local receipt.
 #   - Prints summary, full receipt, full evidence, and page-ready values.
 # ============================================================================
 
@@ -16,16 +18,18 @@ import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from vera_anchor.ingest.execute import ExecuteHooks
 from vera_anchor.ingest.remote import (
     ExecuteIngestLocalOnlyInput,
     execute_ingest_local_only,
 )
+from vera_anchor.ingest.types import HederaNetwork
 
 
 TEST_MODE = os.getenv("TEST_MODE", "merkle_only").strip()
@@ -40,10 +44,22 @@ TEST_TEXT = os.getenv("TEST_TEXT", "hello world")
 TEST_JSON = os.getenv("TEST_JSON", "").strip()
 
 TEST_EVIDENCE_POINTER = os.getenv("TEST_EVIDENCE_POINTER", "").strip()
+TEST_HEDERA_NETWORK = os.getenv("TEST_HEDERA_NETWORK", "").strip()
 
 
 def today_utc_date() -> str:
     return datetime.now(timezone.utc).date().isoformat()
+
+
+def parse_optional_hedera_network(value: str) -> HederaNetwork | None:
+    network = str(value or "").strip().lower()
+    if not network:
+        return None
+    if network not in ("testnet", "mainnet"):
+        raise RuntimeError(
+            "TEST_HEDERA_NETWORK must be testnet, mainnet, or empty"
+        )
+    return cast(HederaNetwork, network)
 
 
 def to_jsonable(value: Any) -> Any:
@@ -117,9 +133,18 @@ def default_evidence_pointer(material: dict[str, Any]) -> str:
 async def main() -> None:
     material = build_material()
     evidence_pointer = default_evidence_pointer(material)
+    hedera_network = parse_optional_hedera_network(TEST_HEDERA_NETWORK)
+
+    if TEST_OBJECT_KIND in {"text", "json"} and not evidence_pointer:
+        raise RuntimeError(
+            f"Missing TEST_EVIDENCE_POINTER for {TEST_OBJECT_KIND}. "
+            "Set an explicit evidence pointer such as inline://hello-world."
+        )
 
     print("\n[1] Running local-only ingest execution...\n")
 
+    # Network is intentionally not passed into local evidence execution. Ingest
+    # content identity must remain identical regardless of the eventual ledger.
     result = await execute_ingest_local_only(
         ExecuteIngestLocalOnlyInput(
             request={
@@ -138,8 +163,8 @@ async def main() -> None:
                     "proof_date": today_utc_date(),
                 },
             },
-            hooks={
-                "on_scan_progress": lambda p: (
+            hooks=ExecuteHooks(
+                on_scan_progress=lambda p: (
                     print(
                         "[scan:dir]",
                         p.get("rel", "."),
@@ -157,7 +182,7 @@ async def main() -> None:
                         else None
                     )
                 ),
-                "on_hash_progress": lambda p: (
+                on_hash_progress=lambda p: (
                     print(
                         "[hash:item]",
                         p.get("index"),
@@ -170,12 +195,18 @@ async def main() -> None:
                     if p.get("event") == "item"
                     else None
                 ),
-            },
+            ),
         )
     )
 
     evidence = result.local.evidence
     receipt = result.local.receipt
+    receipt_json = dict(receipt)
+
+    if receipt_json.get("hedera_network") is not None:
+        raise RuntimeError(
+            "Local ingest receipt unexpectedly contains hedera_network"
+        )
 
     metadata_for_page = {
         "source": "hf-local-package",
@@ -184,9 +215,8 @@ async def main() -> None:
     }
 
     evidence_json = to_jsonable(evidence)
-    receipt_json = dict(receipt)
 
-    page_ready = {
+    page_ready: dict[str, Any] = {
         "objectKey": TEST_OBJECT_KEY,
         "objectKind": TEST_OBJECT_KIND,
         "program": TEST_PROGRAM,
@@ -196,12 +226,19 @@ async def main() -> None:
         "evidenceText": json.dumps(evidence_json, indent=2),
     }
 
+    if hedera_network is not None:
+        page_ready["hederaNetwork"] = hedera_network
+
     print("[local summary]")
     print(
         json.dumps(
             {
                 "object_key": evidence.object_key,
                 "object_kind": evidence.object_kind,
+                "planned_submit_hedera_network": hedera_network,
+                "local_receipt_hedera_network": receipt_json.get(
+                    "hedera_network"
+                ),
                 "fingerprint": evidence.fingerprint,
                 "bundle_digest": evidence.bundle_digest,
                 "merkle_root": evidence.merkle_root,
@@ -233,6 +270,11 @@ async def main() -> None:
     print(page_ready["program"])
     print("\nversionLabel:")
     print(page_ready["versionLabel"])
+    print(
+        "\nhederaNetwork "
+        "(optional future submit target; not part of local evidence):"
+    )
+    print(page_ready.get("hederaNetwork", ""))
     print("\nevidencePointer:")
     print(page_ready["evidencePointer"])
     print("\nmetadataText:")

@@ -1,6 +1,6 @@
 # ============================================================================
 # File: src/ingest/receipt.py
-# Version: 1.1-hf-ingest-receipt-v1-root-anchor | Python port
+# Version: 1.2.1-hf-ingest-receipt-empty-anchor-omission | Python port | 2026-09-09
 # Purpose:
 #   Deterministic receipt builder for generic ingest flows.
 # ============================================================================
@@ -11,7 +11,8 @@ from dataclasses import fields, is_dataclass
 from typing import Any, Final, Mapping, Sequence, TypedDict, NotRequired, cast
 
 from ..hashing.contract import hash_json_digest
-from .types import IngestMode, IngestObjectKind, IngestResult
+from .errors import IngestError
+from .types import HederaNetwork, IngestMode, IngestObjectKind, IngestResult
 
 
 _MISSING: Final = object()
@@ -36,7 +37,6 @@ class IngestReceiptEvidenceV1(TypedDict):
 class IngestReceiptAnchorV1(TypedDict):
     domain: NotRequired[str | None]
     proof_date: NotRequired[str | None]
-    issue_certificate_requested: NotRequired[bool]
 
 
 class IngestReceiptPointersV1(TypedDict):
@@ -53,6 +53,7 @@ class IngestReceiptV1(TypedDict):
     kind: str
     receipt_id: str
     mode: IngestMode
+    hedera_network: NotRequired[HederaNetwork]
     identity: IngestReceiptIdentityV1
     rules: dict[str, Any]
     evidence: IngestReceiptEvidenceV1
@@ -97,6 +98,21 @@ def _strip_missing(obj: Mapping[str, Any]) -> dict[str, Any]:
         if value is not _MISSING:
             out[key] = value
     return out
+
+
+def _normalize_hedera_network(value: Any) -> HederaNetwork | None:
+    if value is _MISSING or value is None or str(value).strip() == "":
+        return None
+
+    network = str(value).strip().lower()
+    if network not in ("testnet", "mainnet"):
+        raise IngestError(
+            "hedera_network_invalid",
+            code="SCHEMA_INVALID",
+            status_code=400,
+        )
+
+    return cast(HederaNetwork, network)
 
 
 def _pick(
@@ -174,6 +190,7 @@ def _pick_projected_anchor(src: Any) -> dict[str, Any] | None:
                     [
                         "id",
                         "proof_date",
+                        "hedera_network",
                         "domain",
                         "anchor_kind",
                         "root_id",
@@ -200,6 +217,10 @@ def _pick_projected_anchor(src: Any) -> dict[str, Any] | None:
                 {
                     "publish": _strip_missing(
                         {
+                            "hedera_network": _coalesce_nullish(
+                                publish["hedera_network"] if "hedera_network" in publish else _MISSING,
+                                publish["network"] if "network" in publish else _MISSING,
+                            ),
                             "topic_key": publish["topic_key"] if "topic_key" in publish else _MISSING,
                             "topic_name": publish["topic_name"] if "topic_name" in publish else _MISSING,
                             "topic_id": _coalesce_nullish(
@@ -282,6 +303,7 @@ def build_ingest_receipt_v1(
     *,
     mode: IngestMode,
     evidence: IngestResult | Mapping[str, Any],
+    hedera_network: HederaNetwork | str | None = None,
     domain: str | None | object = _MISSING,
     proof_date: str | None | object = _MISSING,
     evidence_pointer: str | None | object = _MISSING,
@@ -289,6 +311,18 @@ def build_ingest_receipt_v1(
     metadata: Mapping[str, Any] | None = None,
     core: Mapping[str, Any] | None = None,
 ) -> IngestReceiptV1:
+    # Backward-compatible argument acceptance only. Certificate intent belongs
+    # to the request contract and is excluded from the frozen v1 receipt body.
+    _ = issue_certificate_requested
+
+    network = _normalize_hedera_network(hedera_network)
+    if network is not None and mode != "register_and_anchor":
+        raise IngestError(
+            "receipt_local_hedera_network_forbidden",
+            code="SCHEMA_INVALID",
+            status_code=400,
+        )
+
     bundle = _get(evidence, "bundle", None)
 
     identity_raw = _get(bundle, "identity", _MISSING) if bundle is not None else _MISSING
@@ -348,11 +382,28 @@ def build_ingest_receipt_v1(
         if _is_plain_object(metadata_value) and len(metadata_value) > 0:
             metadata_out = dict(cast(Mapping[str, Any], metadata_value))
 
+    anchor_selector = _coalesce_nullish(domain, proof_date)
+    anchor_out = (
+        _strip_missing(
+            {
+                "domain": domain if domain is not _MISSING and domain is not None else _MISSING,
+                "proof_date": (
+                    proof_date
+                    if proof_date is not _MISSING and proof_date is not None
+                    else _MISSING
+                ),
+            }
+        )
+        if anchor_selector is not _MISSING and bool(anchor_selector)
+        else None
+    )
+
     body = _strip_missing(
         {
             "v": "v1",
             "kind": "ingest_receipt",
             "mode": mode,
+            **({"hedera_network": network} if network is not None else {}),
             "identity": identity,
             "rules": rules,
             "evidence": {
@@ -367,23 +418,7 @@ def build_ingest_receipt_v1(
                 "item_count": item_count,
                 "total_bytes": total_bytes,
             },
-            **(
-                {
-                    "anchor": _strip_missing(
-                        {
-                            "domain": domain if domain is not _MISSING and domain is not None else _MISSING,
-                            "proof_date": proof_date if proof_date is not _MISSING and proof_date is not None else _MISSING,
-                            "issue_certificate_requested": (
-                                bool(issue_certificate_requested)
-                                if issue_certificate_requested is not _MISSING and issue_certificate_requested is not None
-                                else _MISSING
-                            ),
-                        }
-                    )
-                }
-                if bool(_coalesce_nullish(domain, proof_date, issue_certificate_requested))
-                else {}
-            ),
+            **({"anchor": anchor_out} if anchor_out is not None else {}),
             **(
                 {"pointers": {"evidence_pointer": evidence_pointer}}
                 if bool(evidence_pointer)

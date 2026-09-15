@@ -3,10 +3,13 @@
 # Purpose:
 #   E2E smoke test for local -> HF ingest register_and_anchor in the Python port.
 # Notes:
-#   - Mirrors the JS ingest submit script behavior closely.
+#   - Mirrors the finalized JS ingest submit smoke behavior.
+#   - Requires an explicit Hedera network for the remote anchor operation.
+#   - Verifies the network-bound plan before submission.
 #   - Supports file_set, file, text, and json materials.
+#   - Asserts local/remote content identity remains identical.
+#   - Asserts remote receipt/Core network identity matches the requested network.
 #   - Writes local/remote artifacts to per-run and latest output directories.
-#   - Prints summary, full local receipt, full remote payload, and verify paths.
 # ============================================================================
 
 from __future__ import annotations
@@ -19,7 +22,7 @@ import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping, cast
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -31,7 +34,9 @@ from vera_anchor.ingest.execute import ExecuteHooks
 from vera_anchor.ingest.remote import (
     ExecuteIngestLocalThenSubmitInput,
     execute_ingest_local_then_submit,
+    plan_ingest_remote,
 )
+from vera_anchor.ingest.types import HederaNetwork
 
 
 HF_BASE_URL = os.getenv("HF_BASE_URL", "https://hfapi.veraanchor.com").strip()
@@ -51,6 +56,7 @@ TEST_TEXT = os.getenv("TEST_TEXT", "hello world")
 TEST_JSON = os.getenv("TEST_JSON", "").strip()
 
 TEST_EVIDENCE_POINTER = os.getenv("TEST_EVIDENCE_POINTER", "").strip()
+TEST_HEDERA_NETWORK = os.getenv("TEST_HEDERA_NETWORK", "").strip()
 TEST_ISSUE_CERTIFICATE = os.getenv("TEST_ISSUE_CERTIFICATE", "").strip()
 
 
@@ -100,6 +106,96 @@ def parse_optional_boolean_env(value: str) -> bool | None:
     if s == "false":
         return False
     raise RuntimeError("TEST_ISSUE_CERTIFICATE must be true, false, or empty")
+
+
+def parse_required_hedera_network(value: str) -> HederaNetwork:
+    network = str(value or "").strip().lower()
+    if not network:
+        raise RuntimeError(
+            "Missing TEST_HEDERA_NETWORK (expected testnet or mainnet)"
+        )
+    if network not in ("testnet", "mainnet"):
+        raise RuntimeError("TEST_HEDERA_NETWORK must be testnet or mainnet")
+    return cast(HederaNetwork, network)
+
+
+def assert_equal(label: str, expected: Any, actual: Any) -> None:
+    if expected != actual:
+        raise RuntimeError(
+            f"{label} mismatch: expected {expected!r}, got {actual!r}"
+        )
+
+
+def nested_get(value: Any, *keys: str) -> Any:
+    current = value
+    for key in keys:
+        if not isinstance(current, Mapping):
+            return None
+        current = current.get(key)
+    return current
+
+
+def assert_network_claim(
+    label: str,
+    expected_network: HederaNetwork,
+    value: Any,
+    *,
+    required: bool = False,
+) -> None:
+    if value is None or not str(value).strip():
+        if required:
+            raise RuntimeError(
+                f"{label} missing for explicit {expected_network} submit"
+            )
+        return
+
+    assert_equal(label, expected_network, str(value).strip().lower())
+
+
+def assert_remote_network_identity(
+    expected_network: HederaNetwork,
+    remote: Mapping[str, Any],
+) -> None:
+    claims = (
+        ("remote.hedera_network", remote.get("hedera_network"), True),
+        (
+            "remote.receipt.hedera_network",
+            nested_get(remote, "receipt", "hedera_network"),
+            True,
+        ),
+        (
+            "remote.core.receipt_anchor.hedera_network",
+            nested_get(remote, "core", "receipt_anchor", "hedera_network")
+            or nested_get(remote, "core", "receipt_anchor", "anchor", "hedera_network"),
+            False,
+        ),
+        (
+            "remote.core.root_build.hedera_network",
+            nested_get(remote, "core", "root_build", "hedera_network"),
+            False,
+        ),
+        (
+            "remote.core.root_publish.hedera_network",
+            nested_get(remote, "core", "root_publish", "hedera_network")
+            or nested_get(remote, "core", "root_publish", "network"),
+            False,
+        ),
+        (
+            "remote.core.root_anchor.hedera_network",
+            nested_get(remote, "core", "root_anchor", "hedera_network")
+            or nested_get(remote, "core", "root_anchor", "anchor", "hedera_network"),
+            False,
+        ),
+    )
+
+    for label, value, required in claims:
+        assert_network_claim(
+            label,
+            expected_network,
+            value,
+            required=required,
+        )
+
 
 def prepare_run_output(base_dir: Path, label: str) -> tuple[Path, Path]:
     run_dir = base_dir / f"{timestamp_for_dir()}-{label}"
@@ -177,38 +273,79 @@ async def main() -> None:
          f"Missing TEST_EVIDENCE_POINTER for {TEST_OBJECT_KIND}. "
          "For text/json material, set an explicit evidence pointer such as inline://hello-world."
     )
+    hedera_network = parse_required_hedera_network(TEST_HEDERA_NETWORK)
     issue_certificate = parse_optional_boolean_env(TEST_ISSUE_CERTIFICATE)
 
     output_base_dir = Path("./vera_anchor_ingest_receipts")
-    output_label = safe_segment(TEST_OBJECT_KEY, "ingest")
+    output_label = safe_segment(
+        f"{TEST_OBJECT_KEY}-{hedera_network}",
+        "ingest",
+    )
     run_dir, latest_dir = prepare_run_output(output_base_dir, output_label)
     run_meta = {
         "output_dir": str(run_dir),
         "latest_dir": str(latest_dir),
+        "hedera_network": hedera_network,
     }
-
-    print("\n[1] Running local -> HF ingest register_and_anchor flow...\n")
 
     config = HfLocalClientConfig(
         base_url=HF_BASE_URL,
         auth=HfLocalAuth(apiKey=HF_API_KEY),
     )
 
+    identity = {
+        "object_key": TEST_OBJECT_KEY,
+        "object_kind": TEST_OBJECT_KIND,
+        "program": TEST_PROGRAM,
+        "version_label": TEST_VERSION_LABEL,
+    }
+
+    print("\n[1] Planning network-bound ingest anchor...\n")
+
+    plan_request: dict[str, Any] = {
+        "mode": "register_and_anchor",
+        "identity": identity,
+        "material": material,
+        "domain": TEST_DOMAIN,
+        "proof_date": TEST_PROOF_DATE,
+        "hedera_network": hedera_network,
+    }
+    if isinstance(issue_certificate, bool):
+        plan_request["issue_certificate"] = issue_certificate
+
+    plan = await plan_ingest_remote(config, plan_request)
+    assert_equal(
+        "plan.hedera_network",
+        hedera_network,
+        plan.hedera_network,
+    )
+
+    print("[plan summary]")
+    print(
+        json.dumps(
+            {
+                "object_key": plan.object_key,
+                "hedera_network": plan.hedera_network,
+                "plan_id": plan.plan_id,
+                "steps": list(plan.steps),
+            },
+            indent=2,
+        )
+    )
+
+    print("\n[2] Running local -> HF ingest register_and_anchor flow...\n")
+
     result = await execute_ingest_local_then_submit(
         config,
         ExecuteIngestLocalThenSubmitInput(
             request={
                 "mode": "register_and_anchor",
-                "identity": {
-                    "object_key": TEST_OBJECT_KEY,
-                    "object_kind": TEST_OBJECT_KIND,
-                    "program": TEST_PROGRAM,
-                    "version_label": TEST_VERSION_LABEL,
-                },
+                "identity": identity,
                 "material": material,
                 **({"evidence_pointer": evidence_pointer} if evidence_pointer else {}),
                 "domain": TEST_DOMAIN,
                 "proof_date": TEST_PROOF_DATE,
+                "hedera_network": hedera_network,
                 **(
                     {"issue_certificate": issue_certificate}
                     if isinstance(issue_certificate, bool)
@@ -261,6 +398,31 @@ async def main() -> None:
     remote_bundle_json = remote.get("evidence", {}).get("bundle") if remote.get("evidence") else None
     remote_payload_json = to_jsonable(remote)
 
+    remote_evidence = remote.get("evidence") or {}
+    assert_equal(
+        "fingerprint",
+        local_evidence.fingerprint,
+        remote_evidence.get("fingerprint"),
+    )
+    assert_equal(
+        "bundle_digest",
+        local_evidence.bundle_digest,
+        remote_evidence.get("bundle_digest"),
+    )
+    assert_equal(
+        "merkle_root",
+        local_evidence.merkle_root,
+        remote_evidence.get("merkle_root"),
+    )
+    assert_remote_network_identity(hedera_network, remote)
+
+    if local_receipt_json.get("hedera_network") is not None:
+        raise RuntimeError(
+            "Local pre-submit ingest receipt unexpectedly contains "
+            "hedera_network"
+        )
+
+    write_json(run_dir / "remote-plan.json", plan)
     write_json(run_dir / "local-receipt.json", local_receipt_json)
     write_json(run_dir / "local-evidence.json", local_evidence_json)
     write_json(run_dir / "remote-receipt.json", remote_receipt_json)
@@ -268,6 +430,7 @@ async def main() -> None:
     write_json(run_dir / "remote-payload.json", remote_payload_json)
     write_json(run_dir / "run-meta.json", run_meta)
 
+    write_json(latest_dir / "remote-plan.json", plan)
     write_json(latest_dir / "local-receipt.json", local_receipt_json)
     write_json(latest_dir / "local-evidence.json", local_evidence_json)
     write_json(latest_dir / "remote-receipt.json", remote_receipt_json)
@@ -279,6 +442,45 @@ async def main() -> None:
     print(
         json.dumps(
             {
+                "requested_hedera_network": hedera_network,
+                "plan_hedera_network": plan.hedera_network,
+                "remote_hedera_network": remote.get("hedera_network"),
+                "receipt_hedera_network": remote_receipt_json.get(
+                    "hedera_network"
+                ),
+                "receipt_anchor_hedera_network": (
+                    nested_get(
+                        remote,
+                        "core",
+                        "receipt_anchor",
+                        "hedera_network",
+                    )
+                    or nested_get(
+                        remote,
+                        "core",
+                        "receipt_anchor",
+                        "anchor",
+                        "hedera_network",
+                    )
+                ),
+                "root_anchor_hedera_network": (
+                    nested_get(
+                        remote,
+                        "core",
+                        "root_anchor",
+                        "hedera_network",
+                    )
+                    or nested_get(
+                        remote,
+                        "core",
+                        "root_anchor",
+                        "anchor",
+                        "hedera_network",
+                    )
+                ),
+                "local_receipt_hedera_network": local_receipt_json.get(
+                    "hedera_network"
+                ),
                 "local_object_key": local_evidence.object_key,
                 "remote_object_key": remote.get("evidence", {}).get("object_key"),
                 "local_fingerprint": local_evidence.fingerprint,
@@ -331,17 +533,19 @@ async def main() -> None:
         )
     )
 
-    print("\n[2] Full local receipt\n")
+    print("\n[3] Full local receipt\n")
     print(json.dumps(local_receipt_json, indent=2))
 
-    print("\n[3] Full remote payload\n")
+    print("\n[4] Full remote payload\n")
     print(json.dumps(remote_payload_json, indent=2))
 
-    print("\n[4] Wrote verify inputs\n")
+    print("\n[5] Wrote verify inputs\n")
     print("run dir:")
     print(str(run_dir))
     print("\nlatest dir:")
     print(str(latest_dir))
+    print("\nrun remote plan:")
+    print(str(run_dir / "remote-plan.json"))
     print("\nrun local receipt:")
     print(str(run_dir / "local-receipt.json"))
     print("\nrun local evidence:")

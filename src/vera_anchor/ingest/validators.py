@@ -1,6 +1,6 @@
 # ============================================================================
 # File: vera_anchor/ingest/validators.py
-# Version: 1.0-hf-ingest-validators-v1 | Python port
+# Version: 1.2-hf-ingest-hedera-network-validation-v1 | Python port | 2026-09-09
 # Purpose:
 #   Runtime validation for untrusted generic ingest JSON at HF boundaries.
 # Notes:
@@ -43,6 +43,7 @@ from .types import (
     PATH_NORMALIZATION_RULE,
     FileMaterial,
     FileSetMaterial,
+    HederaNetwork,
     IngestBundleHashContract,
     IngestBundleIdentity,
     IngestBundleRules,
@@ -65,6 +66,7 @@ from .types import (
 _MISSING: Final = object()
 
 _RE_OBJECT_KEY: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,255}$")
+_RE_OBJECT_KEY_CANONICAL: Final = re.compile(r"^[a-z0-9][a-z0-9_.:-]{0,255}$")
 _RE_PROGRAM: Final = re.compile(r"^[a-z][a-z0-9_:-]{1,63}$")
 _RE_HEX512: Final = re.compile(r"^[0-9a-f]{128}$")
 _RE_YMD: Final = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -85,8 +87,26 @@ class IngestSubmitRequestV1:
     evidence_pointer: str
     domain: str
     proof_date: str
+    hedera_network: Optional[HederaNetwork] = None
     metadata: Any = None
     issue_certificate: Optional[bool] = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "mode": self.mode,
+            "identity": self.identity.to_dict(),
+            "evidence": self.evidence.to_dict(),
+            "evidence_pointer": self.evidence_pointer,
+            "domain": self.domain,
+            "proof_date": self.proof_date,
+        }
+        if self.hedera_network is not None:
+            out["hedera_network"] = self.hedera_network
+        if self.metadata is not None:
+            out["metadata"] = self.metadata
+        if self.issue_certificate is not None:
+            out["issue_certificate"] = self.issue_certificate
+        return out
 
 
 @dataclass(frozen=True)
@@ -96,6 +116,24 @@ class IngestPlanRequestV1:
     material: IngestMaterial
     domain: Optional[str] = None
     proof_date: Optional[str] = None
+    hedera_network: Optional[HederaNetwork] = None
+    issue_certificate: Optional[bool] = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "mode": self.mode,
+            "identity": self.identity.to_dict(),
+            "material": self.material.to_dict(),
+        }
+        if self.domain is not None:
+            out["domain"] = self.domain
+        if self.proof_date is not None:
+            out["proof_date"] = self.proof_date
+        if self.hedera_network is not None:
+            out["hedera_network"] = self.hedera_network
+        if self.issue_certificate is not None:
+            out["issue_certificate"] = self.issue_certificate
+        return out
 
 
 @dataclass(frozen=True)
@@ -306,9 +344,43 @@ def _parse_mode(value: Any) -> IngestMode:
     return cast(IngestMode, s)
 
 
+
+def _parse_hedera_network(value: Any) -> Optional[HederaNetwork]:
+    if value is _MISSING or value is None or value == "":
+        return None
+
+    network = _as_string(value, "hedera_network").strip().lower()
+    if network not in ("testnet", "mainnet"):
+        raise IngestValidationError(
+            "hedera_network_invalid",
+            code="SCHEMA_INVALID",
+        )
+
+    return cast(HederaNetwork, network)
+
 def _parse_object_key(value: Any) -> str:
     s = _as_string(value, "object_key").strip()
     if not s or len(s) > MAX_OBJECT_KEY_LEN or not _RE_OBJECT_KEY.fullmatch(s):
+        raise IngestValidationError(
+            "object_key_invalid",
+            code="SCHEMA_INVALID",
+        )
+    return s
+
+
+def _normalize_request_object_key(value: Any) -> str:
+    s = _as_string(value, "object_key").strip().lower()
+    s = re.sub(r"\s+", "-", s)
+    s = re.sub(r"[^a-z0-9_.:-]", "", s)
+    s = re.sub(r"-+", "-", s)
+    s = re.sub(r"^[^a-z0-9]+", "", s)
+    s = re.sub(r"[^a-z0-9]+$", "", s)
+    return s[:MAX_OBJECT_KEY_LEN]
+
+
+def _parse_request_object_key(value: Any) -> str:
+    s = _normalize_request_object_key(value)
+    if not s or len(s) > MAX_OBJECT_KEY_LEN or not _RE_OBJECT_KEY_CANONICAL.fullmatch(s):
         raise IngestValidationError(
             "object_key_invalid",
             code="SCHEMA_INVALID",
@@ -340,7 +412,11 @@ def _parse_kind(value: Any, where: str = "object_kind") -> IngestMaterialKind:
     return cast(IngestMaterialKind, s)
 
 
-def _parse_identity(value: Any) -> IngestIdentity:
+def _parse_identity(
+    value: Any,
+    *,
+    normalize_object_key: bool = False,
+) -> IngestIdentity:
     if not _is_record(value):
         raise IngestValidationError(
             "identity_invalid",
@@ -353,7 +429,11 @@ def _parse_identity(value: Any) -> IngestIdentity:
         "identity",
     )
 
-    object_key = _parse_object_key(_mapping_get(value, "object_key"))
+    object_key = (
+        _parse_request_object_key(_mapping_get(value, "object_key"))
+        if normalize_object_key
+        else _parse_object_key(_mapping_get(value, "object_key"))
+    )
     object_kind = cast(
         Any,
         _parse_kind(_mapping_get(value, "object_kind"), "object_kind"),
@@ -611,12 +691,15 @@ def parse_ingest_execute_request_v1(body: Any) -> IngestExecuteRequestV1:
 
     _assert_no_unknown_keys(
         body,
-        ["mode", "identity", "material", "metadata", "evidence_pointer", "domain", "proof_date", "issue_certificate"],
+        ["mode", "identity", "material", "metadata", "evidence_pointer", "domain", "proof_date", "hedera_network", "issue_certificate"],
         "IngestExecuteRequestV1",
     )
 
     mode = _parse_mode(_mapping_get(body, "mode"))
-    identity = _parse_identity(_mapping_get(body, "identity"))
+    identity = _parse_identity(
+        _mapping_get(body, "identity"),
+        normalize_object_key=True,
+    )
     material = _parse_material(_mapping_get(body, "material"))
     metadata = (
         None
@@ -638,6 +721,7 @@ def parse_ingest_execute_request_v1(body: Any) -> IngestExecuteRequestV1:
         "proof_date",
         10,
     )
+    hedera_network = _parse_hedera_network(_mapping_get(body, "hedera_network"))
     issue_certificate = (
         None
         if _mapping_get(body, "issue_certificate") is _MISSING
@@ -668,6 +752,12 @@ def parse_ingest_execute_request_v1(body: Any) -> IngestExecuteRequestV1:
             code="SCHEMA_INVALID",
         )
 
+    if mode != "register_and_anchor" and hedera_network is not None:
+        raise IngestValidationError(
+            "hedera_network_forbidden_for_local_mode",
+            code="SCHEMA_INVALID",
+        )
+
     return IngestInput(
         mode=mode,
         identity=identity,
@@ -676,6 +766,7 @@ def parse_ingest_execute_request_v1(body: Any) -> IngestExecuteRequestV1:
         evidence_pointer=evidence_pointer,
         domain=domain,
         proof_date=proof_date,
+        hedera_network=hedera_network,
         issue_certificate=issue_certificate,
     )
 
@@ -727,7 +818,7 @@ def parse_ingest_submit_request_v1(body: Any) -> IngestSubmitRequestV1:
 
     _assert_no_unknown_keys(
         body,
-        ["mode", "identity", "evidence", "metadata", "evidence_pointer", "domain", "proof_date", "issue_certificate"],
+        ["mode", "identity", "evidence", "metadata", "evidence_pointer", "domain", "proof_date", "hedera_network", "issue_certificate"],
         "IngestSubmitRequestV1",
     )
 
@@ -738,7 +829,10 @@ def parse_ingest_submit_request_v1(body: Any) -> IngestSubmitRequestV1:
             code="SCHEMA_INVALID",
         )
 
-    identity = _parse_identity(_mapping_get(body, "identity"))
+    identity = _parse_identity(
+        _mapping_get(body, "identity"),
+        normalize_object_key=True,
+    )
     evidence = _parse_ingest_result_v1(_mapping_get(body, "evidence"))
     metadata = (
         None
@@ -760,6 +854,7 @@ def parse_ingest_submit_request_v1(body: Any) -> IngestSubmitRequestV1:
         "proof_date",
         10,
     )
+    hedera_network = _parse_hedera_network(_mapping_get(body, "hedera_network"))
     issue_certificate = (
         None
         if _mapping_get(body, "issue_certificate") is _MISSING
@@ -782,6 +877,18 @@ def parse_ingest_submit_request_v1(body: Any) -> IngestSubmitRequestV1:
             code="SCHEMA_INVALID",
         )
 
+    if identity.object_key != evidence.object_key:
+        raise IngestValidationError(
+            "identity_evidence_object_key_mismatch",
+            code="SCHEMA_INVALID",
+        )
+
+    if identity.object_kind != evidence.object_kind:
+        raise IngestValidationError(
+            "identity_evidence_object_kind_mismatch",
+            code="SCHEMA_INVALID",
+        )
+
     return IngestSubmitRequestV1(
         mode="register_and_anchor",
         identity=identity,
@@ -789,6 +896,7 @@ def parse_ingest_submit_request_v1(body: Any) -> IngestSubmitRequestV1:
         evidence_pointer=evidence_pointer,
         domain=domain,
         proof_date=proof_date,
+        hedera_network=hedera_network,
         metadata=metadata,
         issue_certificate=issue_certificate,
     )
@@ -1141,7 +1249,7 @@ def _parse_receipt_anchor(value: Any) -> Optional[dict[str, Any]]:
 
     _assert_no_unknown_keys(
         value,
-        ["domain", "proof_date", "issue_certificate_requested"],
+        ["domain", "proof_date"],
         "IngestReceiptV1.anchor",
     )
 
@@ -1155,14 +1263,6 @@ def _parse_receipt_anchor(value: Any) -> Optional[dict[str, Any]]:
         "anchor.proof_date",
         10,
     )
-    issue_certificate_requested = (
-        None
-        if _mapping_get(value, "issue_certificate_requested") is _MISSING
-        else _as_boolean_like(
-            _mapping_get(value, "issue_certificate_requested"),
-            "anchor.issue_certificate_requested",
-        )
-    )
     if proof_date is not None and not _RE_YMD.fullmatch(proof_date):
         raise IngestValidationError(
             "receipt_anchor_proof_date_invalid",
@@ -1174,8 +1274,6 @@ def _parse_receipt_anchor(value: Any) -> Optional[dict[str, Any]]:
         out["domain"] = domain
     if proof_date is not None:
         out["proof_date"] = proof_date
-    if issue_certificate_requested is not None:
-        out["issue_certificate_requested"] = issue_certificate_requested
     return out
 
 
@@ -1229,7 +1327,7 @@ def parse_ingest_receipt_v1(body: Any) -> IngestReceiptV1:
 
     _assert_no_unknown_keys(
         body,
-        ["v", "kind", "receipt_id", "mode", "identity", "rules", "evidence", "anchor", "pointers", "metadata", "core"],
+        ["v", "kind", "receipt_id", "mode", "hedera_network", "identity", "rules", "evidence", "anchor", "pointers", "metadata", "core"],
         "IngestReceiptV1",
     )
 
@@ -1255,6 +1353,7 @@ def parse_ingest_receipt_v1(body: Any) -> IngestReceiptV1:
         )
 
     mode = _parse_mode(_mapping_get(body, "mode"))
+    hedera_network = _parse_hedera_network(_mapping_get(body, "hedera_network"))
     identity = _parse_identity(_mapping_get(body, "identity"))
     rules = _parse_receipt_rules(_mapping_get(body, "rules"))
 
@@ -1303,12 +1402,18 @@ def parse_ingest_receipt_v1(body: Any) -> IngestReceiptV1:
                 "receipt_anchor_proof_date_required",
                 code="SCHEMA_INVALID",
             )
+    elif hedera_network is not None:
+        raise IngestValidationError(
+            "receipt_local_hedera_network_forbidden",
+            code="SCHEMA_INVALID",
+        )
 
     out: dict[str, Any] = {
         "v": "v1",
         "kind": "ingest_receipt",
         "receipt_id": receipt_id,
         "mode": mode,
+        **({"hedera_network": hedera_network} if hedera_network is not None else {}),
         "identity": {
             "object_key": identity.object_key,
             "object_kind": identity.object_kind,
@@ -1346,6 +1451,8 @@ def parse_ingest_plan_request_v1(body: Any) -> IngestPlanRequestV1:
         material=parsed.material,
         domain=parsed.domain,
         proof_date=parsed.proof_date,
+        hedera_network=parsed.hedera_network,
+        issue_certificate=parsed.issue_certificate,
     )
 
 

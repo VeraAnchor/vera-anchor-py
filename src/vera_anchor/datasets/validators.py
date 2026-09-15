@@ -1,6 +1,6 @@
 # ============================================================================
 # File: vera_anchor/datasets/validators.py
-# Version: 1.0-hf-datasets-runtime-validators-v1 | Python port
+# Version: 1.2-receipt-runtime-hardening | Python port | 2026-09-08
 # Purpose:
 #   Runtime validation for untrusted dataset-anchor JSON at HF boundaries.
 #   - parse_anchor_plan_request_v1(body)
@@ -32,15 +32,18 @@ from .types import (
     DatasetBundleV1,
     DatasetIdentity,
     DatasetRules,
+    HederaNetwork,
     HashedFile,
     MerkleInfo,
 )
 
 _RE_DATASET_KEY: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,255}$")
+_RE_DATASET_KEY_CANONICAL: Final = re.compile(r"^[a-z0-9][a-z0-9_.:-]{0,255}$")
 _RE_PROGRAM: Final = re.compile(r"^[a-z][a-z0-9_:-]{1,63}$")
 _RE_HEX512: Final = re.compile(r"^[0-9a-f]{128}$")
 
 _VALID_MODES: Final[frozenset[str]] = frozenset({"hash_only", "register_and_anchor"})
+_VALID_HEDERA_NETWORKS: Final[frozenset[str]] = frozenset({"testnet", "mainnet"})
 
 MAX_DATASET_KEY_LEN: Final[int] = 256
 MAX_VERSION_LABEL_LEN: Final[int] = 64
@@ -77,6 +80,7 @@ class DatasetValidationError(Exception):
 class AnchorPlanRequestV1:
     mode: DatasetAnchorMode
     identity: DatasetIdentity
+    hedera_network: HederaNetwork | None = None
     rules: DatasetRules | None = None
     issue_certificate: bool | None = None
 
@@ -85,6 +89,8 @@ class AnchorPlanRequestV1:
             "mode": self.mode,
             "identity": self.identity.to_dict(),
         }
+        if self.hedera_network is not None:
+            out["hedera_network"] = self.hedera_network
         if self.rules is not None:
             out["rules"] = self.rules.to_dict()
         if self.issue_certificate is not None:
@@ -97,6 +103,7 @@ class AnchorExecuteRequestV1:
     mode: DatasetAnchorMode
     identity: DatasetIdentity
     root_dir: str
+    hedera_network: HederaNetwork | None = None
     rules: DatasetRules | None = None
     display_name: str | None = None
     metadata: Any = None
@@ -111,6 +118,8 @@ class AnchorExecuteRequestV1:
             "identity": self.identity.to_dict(),
             "root_dir": self.root_dir,
         }
+        if self.hedera_network is not None:
+            out["hedera_network"] = self.hedera_network
         if self.rules is not None:
             out["rules"] = self.rules.to_dict()
         if self.display_name is not None:
@@ -134,6 +143,7 @@ class AnchorSubmitRequestV1:
     identity: DatasetIdentity
     evidence: AnchorResult
     evidence_pointer: str
+    hedera_network: HederaNetwork | None = None
     display_name: str | None = None
     metadata: Any = None
     publish_visibility: Literal["public", "unlisted"] | None = None
@@ -147,6 +157,8 @@ class AnchorSubmitRequestV1:
             "evidence": self.evidence.to_dict(),
             "evidence_pointer": self.evidence_pointer,
         }
+        if self.hedera_network is not None:
+            out["hedera_network"] = self.hedera_network
         if self.display_name is not None:
             out["display_name"] = self.display_name
         if self.metadata is not None:
@@ -178,12 +190,12 @@ class DatasetVerifyRequestV1:
 
 
 class DatasetReceiptEvidenceV1(TypedDict):
-    dataset_fingerprint: str | None
-    bundle_digest: str | None
-    merkle_root: str | None
-    idempotency_key: str | None
-    file_count: int | None
-    total_bytes: int | None
+    dataset_fingerprint: str
+    bundle_digest: str
+    merkle_root: str
+    idempotency_key: str
+    file_count: int
+    total_bytes: int
 
 
 class DatasetReceiptPointersV1(TypedDict, total=False):
@@ -195,6 +207,7 @@ class DatasetReceiptV1(TypedDict, total=False):
     kind: Literal["dataset_anchor_receipt"]
     receipt_id: str
     mode: DatasetAnchorMode
+    hedera_network: HederaNetwork
     dataset_identity: dict[str, Any]
     rules: dict[str, Any]
     evidence: DatasetReceiptEvidenceV1
@@ -204,6 +217,15 @@ class DatasetReceiptV1(TypedDict, total=False):
 
 def _is_record(value: Any) -> bool:
     return isinstance(value, Mapping)
+
+
+def _get_nested(value: Mapping[str, Any], *keys: str) -> Any:
+    current: Any = value
+    for key in keys:
+        if not isinstance(current, Mapping) or key not in current:
+            return _MISSING
+        current = current[key]
+    return current
 
 
 def _assert_no_unknown_keys(
@@ -334,9 +356,46 @@ def _parse_anchor_mode(
     return cast(DatasetAnchorMode, s)
 
 
+def _parse_hedera_network(
+    value: Any,
+    where: str = "hedera_network",
+) -> HederaNetwork | None:
+    if value is _MISSING or value is None or value == "":
+        return None
+
+    network = _as_string(value, where).strip().lower()
+    if network not in _VALID_HEDERA_NETWORKS:
+        raise DatasetValidationError(
+            f"{where}_invalid",
+            code="UNSUPPORTED_HEDERA_NETWORK",
+        )
+
+    return cast(HederaNetwork, network)
+
+
 def _parse_dataset_key(value: Any) -> str:
     s = _as_string(value, "dataset_key").strip()
     if not s or len(s) > MAX_DATASET_KEY_LEN or not _RE_DATASET_KEY.fullmatch(s):
+        raise DatasetValidationError(
+            "dataset_key_invalid",
+            code="SCHEMA_INVALID",
+        )
+    return s
+
+
+def _normalize_request_dataset_key(value: Any) -> str:
+    s = _as_string(value, "dataset_key").strip().lower()
+    s = re.sub(r"\s+", "-", s)
+    s = re.sub(r"[^a-z0-9_.:-]", "", s)
+    s = re.sub(r"-+", "-", s)
+    s = re.sub(r"^[^a-z0-9]+", "", s)
+    s = re.sub(r"[^a-z0-9]+$", "", s)
+    return s[:MAX_DATASET_KEY_LEN]
+
+
+def _parse_request_dataset_key(value: Any) -> str:
+    s = _normalize_request_dataset_key(value)
+    if not s or len(s) > MAX_DATASET_KEY_LEN or not _RE_DATASET_KEY_CANONICAL.fullmatch(s):
         raise DatasetValidationError(
             "dataset_key_invalid",
             code="SCHEMA_INVALID",
@@ -437,7 +496,11 @@ def _sanitize_json_value(value: Any, depth: int = 0) -> Any:
     return out
 
 
-def _parse_identity(value: Any) -> DatasetIdentity:
+def _parse_identity(
+    value: Any,
+    *,
+    normalize_dataset_key: bool = False,
+) -> DatasetIdentity:
     if not _is_record(value):
         raise DatasetValidationError(
             "identity_invalid",
@@ -450,7 +513,11 @@ def _parse_identity(value: Any) -> DatasetIdentity:
         "identity",
     )
 
-    dataset_key = _parse_dataset_key(value.get("dataset_key", _MISSING))
+    dataset_key = (
+        _parse_request_dataset_key(value.get("dataset_key", _MISSING))
+        if normalize_dataset_key
+        else _parse_dataset_key(value.get("dataset_key", _MISSING))
+    )
     version_label = _as_optional_string(
         value.get("version_label", _MISSING),
         "version_label",
@@ -603,18 +670,23 @@ def parse_anchor_plan_request_v1(body: Any) -> AnchorPlanRequestV1:
 
     _assert_no_unknown_keys(
         body,
-        ["mode", "identity", "rules", "issue_certificate"],
+        ["mode", "identity", "hedera_network", "rules", "issue_certificate"],
         "AnchorPlanRequestV1",
     )
 
     mode = _parse_anchor_mode(body.get("mode", _MISSING))
-    identity = _parse_identity(body.get("identity", _MISSING))
+    identity = _parse_identity(
+        body.get("identity", _MISSING),
+        normalize_dataset_key=True,
+    )
+    hedera_network = _parse_hedera_network(body.get("hedera_network", _MISSING))
     rules = _parse_rules(body.get("rules", _MISSING))
     issue_certificate = None if "issue_certificate" not in body else _as_boolean_like(body.get("issue_certificate"), "issue_certificate")
 
     return AnchorPlanRequestV1(
         mode=mode,
         identity=identity,
+        hedera_network=hedera_network,
         rules=rules,
         issue_certificate=issue_certificate,
     )
@@ -632,6 +704,7 @@ def parse_anchor_execute_request_v1(body: Any) -> AnchorExecuteRequestV1:
         [
             "mode",
             "identity",
+            "hedera_network",
             "root_dir",
             "rules",
             "display_name",
@@ -645,7 +718,12 @@ def parse_anchor_execute_request_v1(body: Any) -> AnchorExecuteRequestV1:
     )
 
     mode = _parse_anchor_mode(body.get("mode", _MISSING))
-    identity = _parse_identity(body.get("identity", _MISSING))
+    identity = _parse_identity(
+        body.get("identity", _MISSING),
+        normalize_dataset_key=True,
+    )
+
+    hedera_network = _parse_hedera_network(body.get("hedera_network", _MISSING))
 
     root_dir = _as_string(body.get("root_dir", _MISSING), "root_dir").strip()
     if not root_dir or len(root_dir) > MAX_ROOT_DIR_LEN:
@@ -706,6 +784,7 @@ def parse_anchor_execute_request_v1(body: Any) -> AnchorExecuteRequestV1:
         mode=mode,
         identity=identity,
         root_dir=root_dir,
+        hedera_network=hedera_network,
         rules=rules,
         display_name=display_name,
         metadata=metadata,
@@ -728,6 +807,7 @@ def parse_anchor_submit_request_v1(body: Any) -> AnchorSubmitRequestV1:
         [
             "mode",
             "identity",
+            "hedera_network",
             "evidence",
             "display_name",
             "metadata",
@@ -746,7 +826,11 @@ def parse_anchor_submit_request_v1(body: Any) -> AnchorSubmitRequestV1:
             code="SCHEMA_INVALID",
         )
 
-    identity = _parse_identity(body.get("identity", _MISSING))
+    identity = _parse_identity(
+        body.get("identity", _MISSING),
+        normalize_dataset_key=True,
+    )
+    hedera_network = _parse_hedera_network(body.get("hedera_network", _MISSING))
     evidence = _parse_anchor_result_v1(body.get("evidence", _MISSING))
     display_name = _as_optional_string(
         body.get("display_name", _MISSING),
@@ -795,11 +879,18 @@ def parse_anchor_submit_request_v1(body: Any) -> AnchorSubmitRequestV1:
             code="SCHEMA_INVALID",
         )
 
+    if identity.dataset_key != evidence.dataset_key:
+        raise DatasetValidationError(
+            "identity_evidence_dataset_key_mismatch",
+            code="SCHEMA_INVALID",
+        )
+
     return AnchorSubmitRequestV1(
         mode="register_and_anchor",
         identity=identity,
         evidence=evidence,
         evidence_pointer=evidence_pointer,
+        hedera_network=hedera_network,
         display_name=display_name,
         metadata=metadata,
         publish_visibility=publish_visibility,
@@ -1021,7 +1112,7 @@ def parse_dataset_receipt_v1(body: Any) -> DatasetReceiptV1:
 
     _assert_no_unknown_keys(
         body,
-        ["v", "kind", "receipt_id", "mode", "dataset_identity", "rules", "evidence", "pointers", "core"],
+        ["v", "kind", "receipt_id", "mode", "hedera_network", "dataset_identity", "rules", "evidence", "pointers", "core"],
         "DatasetReceiptV1",
     )
 
@@ -1048,6 +1139,12 @@ def parse_dataset_receipt_v1(body: Any) -> DatasetReceiptV1:
 
     mode_raw = _as_string(body.get("mode", _MISSING), "mode").strip()
     mode = _parse_anchor_mode(mode_raw, "mode")
+    hedera_network = _parse_hedera_network(body.get("hedera_network", _MISSING))
+    if mode == "hash_only" and hedera_network is not None:
+        raise DatasetValidationError(
+            "hash_only_hedera_network_invalid",
+            code="SCHEMA_INVALID",
+        )
 
     dataset_identity = _parse_identity(body.get("dataset_identity", _MISSING))
 
@@ -1071,14 +1168,51 @@ def parse_dataset_receipt_v1(body: Any) -> DatasetReceiptV1:
         "DatasetReceiptV1.evidence",
     )
 
-    # the non-null assertions do not enforce presence at runtime.
+    dataset_fingerprint = _as_optional_hex512(
+        evidence_raw.get("dataset_fingerprint", _MISSING),
+        "dataset_fingerprint",
+    )
+    bundle_digest = _as_optional_hex512(
+        evidence_raw.get("bundle_digest", _MISSING),
+        "bundle_digest",
+    )
+    merkle_root = _as_optional_hex512(
+        evidence_raw.get("merkle_root", _MISSING),
+        "merkle_root",
+    )
+    idempotency_key = _as_optional_hex512(
+        evidence_raw.get("idempotency_key", _MISSING),
+        "idempotency_key",
+    )
+    file_count = _as_optional_non_negative_int(
+        evidence_raw.get("file_count", _MISSING),
+        "file_count",
+    )
+    total_bytes = _as_optional_non_negative_int(
+        evidence_raw.get("total_bytes", _MISSING),
+        "total_bytes",
+    )
+
+    if (
+        not dataset_fingerprint
+        or not bundle_digest
+        or not merkle_root
+        or not idempotency_key
+        or file_count is None
+        or total_bytes is None
+    ):
+        raise DatasetValidationError(
+            "receipt_evidence_invalid",
+            code="SCHEMA_INVALID",
+        )
+
     evidence: DatasetReceiptEvidenceV1 = {
-        "dataset_fingerprint": _as_optional_hex512(evidence_raw.get("dataset_fingerprint", _MISSING), "dataset_fingerprint"),
-        "bundle_digest": _as_optional_hex512(evidence_raw.get("bundle_digest", _MISSING), "bundle_digest"),
-        "merkle_root": _as_optional_hex512(evidence_raw.get("merkle_root", _MISSING), "merkle_root"),
-        "idempotency_key": _as_optional_hex512(evidence_raw.get("idempotency_key", _MISSING), "idempotency_key"),
-        "file_count": _as_optional_non_negative_int(evidence_raw.get("file_count", _MISSING), "file_count"),
-        "total_bytes": _as_optional_non_negative_int(evidence_raw.get("total_bytes", _MISSING), "total_bytes"),
+        "dataset_fingerprint": dataset_fingerprint,
+        "bundle_digest": bundle_digest,
+        "merkle_root": merkle_root,
+        "idempotency_key": idempotency_key,
+        "file_count": file_count,
+        "total_bytes": total_bytes,
     }
 
     pointers: DatasetReceiptPointersV1 | None = None
@@ -1107,6 +1241,22 @@ def parse_dataset_receipt_v1(body: Any) -> DatasetReceiptV1:
     if "core" in body:
         core = _sanitize_json_value(body.get("core"))
 
+    if hedera_network is not None and isinstance(core, Mapping):
+        candidates = (
+            _get_nested(core, "dataset", "hedera_network"),
+            _get_nested(core, "version", "hedera_network"),
+            _get_nested(core, "published", "hedera_network"),
+        )
+        for candidate in candidates:
+            if candidate is _MISSING or candidate is None or str(candidate).strip() == "":
+                continue
+            core_network = _parse_hedera_network(candidate, "core.hedera_network")
+            if core_network is not None and core_network != hedera_network:
+                raise DatasetValidationError(
+                    "receipt_hedera_network_mismatch",
+                    code="DATASET_NETWORK_IDENTITY_MISMATCH",
+                )
+
     out: DatasetReceiptV1 = {
         "v": "v1",
         "kind": "dataset_anchor_receipt",
@@ -1117,6 +1267,8 @@ def parse_dataset_receipt_v1(body: Any) -> DatasetReceiptV1:
         "evidence": evidence,
     }
 
+    if hedera_network is not None:
+        out["hedera_network"] = hedera_network
     if pointers is not None:
         out["pointers"] = pointers
     if core is not _MISSING and core is not None:
