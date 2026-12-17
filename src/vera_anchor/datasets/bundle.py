@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 from typing import Any, Sequence, cast
 
+from .._js_text import JS_WHITESPACE
 from ..hashing.contract import HF_HASH_CONTRACT_INFO, hash_json_digest
 from .types import (
     CanonicalJsonId,
@@ -47,7 +48,7 @@ def _js_number_or_zero(value: Any) -> int:
         return int(value)
 
     if isinstance(value, str):
-        s = value.strip()
+        s = value.strip(JS_WHITESPACE)
         if s == "":
             return 0
         try:

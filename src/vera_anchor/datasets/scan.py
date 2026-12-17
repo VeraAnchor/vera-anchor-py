@@ -20,6 +20,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Final, Literal, Mapping, Pattern, Sequence, TypedDict
 
+from .._js_text import JS_WHITESPACE
 from .errors import DatasetError
 from .limits import (
     MAX_FILES_DEFAULT,
@@ -90,7 +91,7 @@ def _norm_suffixes(value: object) -> tuple[str, ...] | None:
 
     out: list[str] = []
     for item in value:
-        suffix = str("" if item is None else item).strip().lower()
+        suffix = str("" if item is None else item).strip(JS_WHITESPACE).lower()
         if not suffix:
             continue
         if not suffix.startswith("."):
@@ -131,7 +132,7 @@ def _norm_globs(value: object, label: str) -> tuple[str, ...] | None:
 
     out: list[str] = []
     for item in value:
-        pattern = str("" if item is None else item).strip()
+        pattern = str("" if item is None else item).strip(JS_WHITESPACE)
         if not pattern:
             continue
         if len(pattern) > _MAX_GLOB_LEN:
@@ -232,6 +233,10 @@ async def _stat(path_value: str) -> os.stat_result:
     return await asyncio.to_thread(os.stat, path_value)
 
 
+def _utf16_key(value: str) -> bytes:
+    return value.encode("utf-16-be", "surrogatepass")
+
+
 async def _readdir(path_value: str) -> list[str]:
     return await asyncio.to_thread(os.listdir, path_value)
 
@@ -327,7 +332,7 @@ async def scan_dataset(
                 cause=cause,
             ) from cause
 
-        entries.sort()
+        entries.sort(key=_utf16_key)
 
         if on_progress is not None:
             on_progress(
@@ -355,9 +360,8 @@ async def scan_dataset(
                     )
                 continue
 
-            target_real = await _realpath_safe(abs_path)
-            _ensure_under_root(root_real, target_real)
-
+            # lstat before realpath: a forbidden, dangling or escaping symlink is skipped
+            # with a reason instead of aborting the whole scan.
             try:
                 lst = await _lstat(abs_path)
             except Exception:
@@ -379,6 +383,32 @@ async def scan_dataset(
                                 "event": "skip",
                                 "rel": rel,
                                 "reason": "symlink_forbidden",
+                            }
+                        )
+                    continue
+
+                try:
+                    link_real = await asyncio.to_thread(
+                        lambda: str(Path(abs_path).resolve(strict=True))
+                    )
+                except Exception:
+                    if on_progress is not None:
+                        on_progress(
+                            {
+                                "event": "skip",
+                                "rel": rel,
+                                "reason": "symlink_target_unresolvable",
+                            }
+                        )
+                    continue
+                root_prefix = root_real if root_real.endswith(os.sep) else f"{root_real}{os.sep}"
+                if link_real != root_real and not link_real.startswith(root_prefix):
+                    if on_progress is not None:
+                        on_progress(
+                            {
+                                "event": "skip",
+                                "rel": rel,
+                                "reason": "symlink_escapes_root",
                             }
                         )
                     continue
@@ -462,6 +492,9 @@ async def scan_dataset(
 
                 continue
 
+            # Not a symlink: containment still holds through any followed parent link (defence in depth).
+            _ensure_under_root(root_real, await _realpath_safe(abs_path))
+
             if os.path.isdir(abs_path):
                 queue.append((abs_path, rel, cur_depth + 1))
                 continue
@@ -526,7 +559,17 @@ async def scan_dataset(
                     code="SCAN_LIMIT",
                 )
 
-    out.sort(key=lambda item: item.path_rel)
+    # Deterministic ordering: UTF-16 code units, as JS string comparison.
+    out.sort(key=lambda item: _utf16_key(item.path_rel))
+
+    # Two names can normalise to one path_rel (e.g. "a\\b.txt" and "a/b.txt"): fail closed.
+    for prev, cur in zip(out, out[1:]):
+        if prev.path_rel == cur.path_rel:
+            raise DatasetError(
+                "duplicate_path_rel",
+                code="PATH_DUPLICATE",
+                status_code=400,
+            )
 
     if not out:
         raise DatasetError(

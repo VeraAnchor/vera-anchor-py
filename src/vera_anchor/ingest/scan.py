@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Callable, Final, Literal, Pattern, Sequence, TypedDict
 import re
 
+from .._js_text import JS_WHITESPACE
 from .errors import IngestError
 from .limits import (
     MAX_FILES_DEFAULT,
@@ -96,7 +97,7 @@ def _norm_suffixes(value: object) -> tuple[str, ...] | None:
 
     out: list[str] = []
     for item in value:
-        suffix = str("" if item is None else item).strip().lower()
+        suffix = str("" if item is None else item).strip(JS_WHITESPACE).lower()
         if not suffix:
             continue
         if not suffix.startswith("."):
@@ -136,7 +137,7 @@ def _norm_globs(value: object, label: str) -> tuple[str, ...] | None:
 
     out: list[str] = []
     for item in value:
-        pattern = str("" if item is None else item).strip()
+        pattern = str("" if item is None else item).strip(JS_WHITESPACE)
         if not pattern:
             continue
         if len(pattern) > MAX_GLOB_LEN:

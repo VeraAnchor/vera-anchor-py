@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
+from .._js_text import JS_WHITESPACE
 from ..hashing.contract import hash_json_digest
 from .bundle import ingest_bundle_digest, ingest_fingerprint, ingest_idempotency_key
 from .errors import IngestError
@@ -90,7 +91,7 @@ def _js_number(value: Any) -> int | float:
         return value
 
     if isinstance(value, str):
-        s = value.strip()
+        s = value.strip(JS_WHITESPACE)
         if s == "":
             return 0
         try:
@@ -135,10 +136,10 @@ def _collect_receipt_network_claims(
     claims: list[tuple[str, Any, HederaNetwork | None]] = []
 
     def add(field: str, raw: Any) -> None:
-        if raw is None or str(raw).strip() == "":
+        if raw is None or str(raw).strip(JS_WHITESPACE) == "":
             return
 
-        normalized = str(raw).strip().lower()
+        normalized = str(raw).strip(JS_WHITESPACE).lower()
         network = (
             normalized
             if normalized in ("testnet", "mainnet")

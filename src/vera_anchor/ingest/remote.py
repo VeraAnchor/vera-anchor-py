@@ -19,6 +19,7 @@ from dataclasses import dataclass, fields, is_dataclass
 from pathlib import Path
 from typing import Any, Mapping, NotRequired, TypedDict, cast
 
+from .._js_text import JS_WHITESPACE
 from ..client import HfLocalClientConfig, post_json
 from .execute import ExecuteHooks, execute_ingest
 from .receipt import IngestReceiptV1, build_ingest_receipt_v1
@@ -122,12 +123,12 @@ def _path_to_file_uri(path_value: str) -> str:
 
 
 def _normalize_file_pointer(input_value: IngestInput) -> str:
-    explicit = str("" if input_value.evidence_pointer is None else input_value.evidence_pointer).strip()
+    explicit = str("" if input_value.evidence_pointer is None else input_value.evidence_pointer).strip(JS_WHITESPACE)
     if explicit:
         return explicit
 
     if input_value.material.kind == "file_set":
-        root_dir = str(input_value.material.root_dir or "").strip()
+        root_dir = str(input_value.material.root_dir or "").strip(JS_WHITESPACE)
         if not root_dir:
             return ""
         if _RE_URL_SCHEME.match(root_dir):
@@ -135,7 +136,7 @@ def _normalize_file_pointer(input_value: IngestInput) -> str:
         return _path_to_file_uri(root_dir)
 
     if input_value.material.kind == "file":
-        file_path = str(input_value.material.path or "").strip()
+        file_path = str(input_value.material.path or "").strip(JS_WHITESPACE)
         if not file_path:
             return ""
         if _RE_URL_SCHEME.match(file_path):
@@ -174,14 +175,14 @@ def _coerce_remote_ingest_plan(value: Any) -> IngestPlan:
     if not isinstance(value, Mapping):
         raise TypeError("remote_plan_invalid")
 
-    object_key = str(value.get("object_key", "")).strip()
-    plan_id = str(value.get("plan_id", "")).strip()
+    object_key = str(value.get("object_key", "")).strip(JS_WHITESPACE)
+    plan_id = str(value.get("plan_id", "")).strip(JS_WHITESPACE)
     steps_raw = value.get("steps", [])
 
     if not object_key or not plan_id or not isinstance(steps_raw, (list, tuple)):
         raise TypeError("remote_plan_invalid")
 
-    steps = tuple(str(step).strip() for step in steps_raw)
+    steps = tuple(str(step).strip(JS_WHITESPACE) for step in steps_raw)
     hedera_network = _normalize_hedera_network(value.get("hedera_network"))
 
     return IngestPlan(
@@ -207,10 +208,10 @@ def _make_error(
 
 
 def _normalize_hedera_network(value: Any) -> HederaNetwork | None:
-    if value is None or str(value).strip() == "":
+    if value is None or str(value).strip(JS_WHITESPACE) == "":
         return None
 
-    network = str(value).strip().lower()
+    network = str(value).strip(JS_WHITESPACE).lower()
     if network not in ("testnet", "mainnet"):
         raise _make_error(
             "unsupported_hedera_network",

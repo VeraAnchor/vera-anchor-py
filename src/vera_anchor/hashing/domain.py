@@ -11,13 +11,14 @@
 #   - Mirrors src/hashing/domain.ts exactly.
 
 import struct
+from .._js_text import JS_WHITESPACE
 from .limits import DOMAIN_MIN, DOMAIN_MAX, DOMAIN_RE, MAX_PAYLOAD_BYTES
 
 _MAGIC: bytes = b"hf:frame:v1"  # 11 bytes, matches JS exactly
 
 
 def _assert_domain(domain: str) -> str:
-    d = str("" if domain is None else domain).strip()
+    d = str("" if domain is None else domain).strip(JS_WHITESPACE)
     if not (DOMAIN_MIN <= len(d) <= DOMAIN_MAX):
         raise ValueError(
             f"domain_invalid: length {len(d)} not in [{DOMAIN_MIN}, {DOMAIN_MAX}]"

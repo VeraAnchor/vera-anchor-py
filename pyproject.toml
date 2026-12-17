@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vera-anchor"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local Python SDK for Vera Anchor"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -55,10 +55,10 @@ dev = [
 
 [project.urls]
 Homepage = "https://veraanchor.com"
-Repository = "https://github.com/veraanchor/vera-anchor-py"
-Issues = "https://github.com/veraanchor/vera-anchor-py/issues"
-Changelog = "https://github.com/veraanchor/vera-anchor-py/blob/main/CHANGELOG.md"
-Documentation = "https://github.com/veraanchor/vera-anchor-py/blob/main/README.md"
+Repository = "https://github.com/VeraAnchor/vera-anchor-py"
+Issues = "https://github.com/VeraAnchor/vera-anchor-py/issues"
+Changelog = "https://github.com/VeraAnchor/vera-anchor-py/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/VeraAnchor/vera-anchor-py/blob/main/README.md"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

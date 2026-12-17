@@ -16,6 +16,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from ._js_text import JS_WHITESPACE
+
 
 _RE_BEARER_PREFIX = re.compile(r"^bearer\s+", re.IGNORECASE)
 
@@ -38,7 +40,7 @@ def _get_api_key(auth: HfLocalAuth | Mapping[str, Any] | None) -> str:
 
 
 def build_bearer_auth_header(auth: HfLocalAuth | Mapping[str, Any] | None) -> str:
-    api_key = _RE_BEARER_PREFIX.sub("", _get_api_key(auth).strip())
+    api_key = _RE_BEARER_PREFIX.sub("", _get_api_key(auth).strip(JS_WHITESPACE))
 
     if not api_key:
         raise ValueError("buildBearerAuthHeader_missing_api_key")

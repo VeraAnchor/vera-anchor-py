@@ -14,6 +14,7 @@ from __future__ import annotations
 import posixpath
 import re
 
+from .._js_text import JS_WHITESPACE
 from .errors import IngestValidationError
 from .limits import MAX_PATH_CHARS
 
@@ -26,7 +27,7 @@ def _split_posix_segments(value: str) -> list[str]:
 
 
 def normalize_rel_path(input_value: object) -> str:
-    raw = ("" if input_value is None else str(input_value)).strip()
+    raw = ("" if input_value is None else str(input_value)).strip(JS_WHITESPACE)
 
     if not raw:
         raise IngestValidationError("path_empty", code="PATH_INVALID")

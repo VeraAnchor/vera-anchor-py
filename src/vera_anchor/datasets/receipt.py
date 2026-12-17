@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import Any, Final, Mapping, cast
 
+from .._js_text import JS_WHITESPACE
 from ..hashing.contract import hash_json_digest
 from .types import AnchorResult, HederaNetwork
 from .validators import DatasetReceiptV1, parse_dataset_receipt_v1
@@ -61,7 +62,7 @@ def _coerce_number(value: Any, default: int = 0) -> int | float:
         return int(value) if value.is_integer() else value
 
     if isinstance(value, str):
-        s = value.strip()
+        s = value.strip(JS_WHITESPACE)
         if s == "":
             return 0
         try:
