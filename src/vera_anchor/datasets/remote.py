@@ -11,13 +11,15 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import Any, Mapping, TypedDict, Literal, cast
 
+from .._js_text import JS_WHITESPACE
 from ..client import HfLocalClientConfig, post_json
+from .errors import DatasetError
 from .receipt import build_dataset_receipt_v1
-from .types import AnchorResult, DatasetIdentity, DatasetRules, HederaNetwork
+from .verifier import verify_submitted_anchor_evidence
+from .types import AnchorInput, AnchorResult, DatasetIdentity, DatasetRules, HederaNetwork
 from .validators import (
     AnchorPlanRequestV1,
     AnchorSubmitRequestV1,
@@ -28,9 +30,6 @@ from .validators import (
     parse_dataset_verify_request_v1,
 )
 from .workflow import ExecuteAnchorHooks, execute_anchor
-
-
-_RE_URL_SCHEME = re.compile(r"^[a-z]+://", re.IGNORECASE)
 
 
 class _DatasetAnchorPlanRemoteResponseRequired(TypedDict):
@@ -117,6 +116,7 @@ class ExecuteDatasetAnchorLocalThenSubmitInput:
     set_active: bool | None = None
     issue_certificate: bool | None = None
     hooks: DatasetAnchorProgressHooks | None = None
+    dataset_visibility: Literal["private", "org", "public"] | None = None
 
 
 @dataclass(frozen=True)
@@ -136,15 +136,6 @@ def _to_plain_data(value: Any) -> Any:
         return [_to_plain_data(v) for v in value]
 
     return value
-
-
-def _normalize_file_pointer(root_dir: str) -> str:
-    trimmed = str(root_dir or "").strip()
-    if not trimmed:
-        return ""
-    if _RE_URL_SCHEME.match(trimmed):
-        return trimmed
-    return f"file://{trimmed}"
 
 
 async def plan_dataset_anchor_remote(
@@ -170,6 +161,15 @@ async def submit_dataset_anchor_remote(
     idempotency_key: str | None = None,
 ) -> DatasetAnchorSubmitRemoteResponse:
     parsed = parse_anchor_submit_request_v1(_to_plain_data(req))
+
+    # Do not send evidence that does not verify locally (the server re-verifies; fail early).
+    check = verify_submitted_anchor_evidence(identity=parsed.identity, evidence=parsed.evidence)
+    if not check.ok:
+        raise DatasetError(
+            "submit_evidence_invalid: " + ",".join(m.field for m in check.mismatches),
+            code="EVIDENCE_MISMATCH",
+            status_code=400,
+        )
 
     return cast(
         DatasetAnchorSubmitRemoteResponse,
@@ -213,22 +213,20 @@ async def execute_dataset_anchor_local_only(
             **({"rules": input_value.rules} if input_value.rules is not None else {}),
         }
         if isinstance(input_value.identity, Mapping)
-        else type("AnchorInputProxy", (), {
-            "identity": input_value.identity,
-            "root_dir": input_value.root_dir,
-            "rules": input_value.rules,
-            "mode": "hash_only",
-        })(),
+        else AnchorInput(
+            mode="hash_only",
+            identity=input_value.identity,
+            root_dir=input_value.root_dir,
+            rules=input_value.rules,
+        ),
         hooks=input_value.hooks,
     )
 
     local_receipt = build_dataset_receipt_v1(
         mode="hash_only",
         evidence=evidence,
-        evidence_pointer=(
-            str(input_value.evidence_pointer or "").strip()
-            or _normalize_file_pointer(input_value.root_dir)
-        ),
+        # No pointer unless the caller gives one: never embed the absolute local root_dir.
+        evidence_pointer=(str(input_value.evidence_pointer or "").strip(JS_WHITESPACE) or None),
         core=None,
     )
 
@@ -272,6 +270,8 @@ async def execute_dataset_anchor_local_then_submit(
         submit_req["display_name"] = input_value.display_name
     if input_value.metadata is not None:
         submit_req["metadata"] = dict(input_value.metadata)
+    if input_value.dataset_visibility:
+        submit_req["dataset_visibility"] = input_value.dataset_visibility
     if input_value.publish_visibility:
         submit_req["publish_visibility"] = input_value.publish_visibility
     if input_value.set_active is not None:

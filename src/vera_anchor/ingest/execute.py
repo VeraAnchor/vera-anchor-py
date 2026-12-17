@@ -16,6 +16,7 @@ import os
 from dataclasses import dataclass
 from typing import Callable, Literal, Optional, TypedDict, cast
 
+from .._js_text import JS_WHITESPACE
 from ..hashing.contract import hash_json_digest
 from ..hashing.hash_factory import hash_json, hash_utf8
 from .bundle import (
@@ -65,7 +66,7 @@ class ExecuteHooks:
 
 
 def _file_name_only(path_value: str) -> str:
-    base = os.path.basename(str("" if path_value is None else path_value).strip())
+    base = os.path.basename(str("" if path_value is None else path_value).strip(JS_WHITESPACE))
     return normalize_rel_path(base)
 
 
@@ -159,7 +160,7 @@ def _execute_single_file(
     material: FileMaterial,
     hooks: Optional[ExecuteHooks] = None,
 ) -> tuple[IngestItem, ...]:
-    abs_path = os.path.abspath(str("" if material.path is None else material.path).strip())
+    abs_path = os.path.abspath(str("" if material.path is None else material.path).strip(JS_WHITESPACE))
     if not abs_path:
         raise IngestError(
             "material.path_invalid",
@@ -337,7 +338,7 @@ def _execute_material(
 def plan_ingest(input_value: IngestExecuteRequestV1) -> IngestPlan:
     parsed = parse_ingest_execute_request_v1(input_value)
 
-    object_key = str(parsed.identity.object_key).strip()
+    object_key = str(parsed.identity.object_key).strip(JS_WHITESPACE)
     if not object_key:
         raise IngestError(
             "object_key_required",
@@ -411,7 +412,7 @@ def execute_ingest(
 ) -> IngestResult:
     parsed = parse_ingest_execute_request_v1(input_value)
 
-    object_key = str(parsed.identity.object_key).strip()
+    object_key = str(parsed.identity.object_key).strip(JS_WHITESPACE)
     if not object_key:
         raise IngestError(
             "object_key_required",

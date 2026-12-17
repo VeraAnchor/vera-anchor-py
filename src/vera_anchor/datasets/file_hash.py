@@ -41,20 +41,24 @@ def _path_hash(path_rel: str) -> str:
     return result.digest
 
 
-def _sha3_512_file_sync(abs_path: str, chunk_bytes: int) -> bytes:
+def _sha3_512_file_sync(abs_path: str, chunk_bytes: int) -> tuple[bytes, int]:
+    # Returns the digest and the number of bytes actually hashed, so the leaf
+    # records what was hashed even if the file changed after the scan.
     hasher = hashlib.sha3_512()
+    count = 0
 
     with open(abs_path, "rb") as handle:
         while True:
             chunk = handle.read(chunk_bytes)
             if not chunk:
                 break
+            count += len(chunk)
             hasher.update(chunk)
 
-    return hasher.digest()
+    return hasher.digest(), count
 
 
-async def _sha3_512_file(abs_path: str, chunk_bytes: int) -> bytes:
+async def _sha3_512_file(abs_path: str, chunk_bytes: int) -> tuple[bytes, int]:
     return await asyncio.to_thread(_sha3_512_file_sync, abs_path, chunk_bytes)
 
 
@@ -83,7 +87,7 @@ async def hash_files(
             )
 
         try:
-            digest_bytes = await _sha3_512_file(file.abs_path, chunk_bytes)
+            digest_bytes, hashed_bytes = await _sha3_512_file(file.abs_path, chunk_bytes)
         except Exception as cause:
             raise DatasetError(
                 "file_hash_failed",
@@ -97,14 +101,14 @@ async def hash_files(
         if redact:
             path_hash = _path_hash(file.path_rel)
             leaf_payload = {
-                "bytes": file.bytes,
+                "bytes": hashed_bytes,
                 "sha3_512": sha3_512,
                 "path_hash": path_hash,
             }
         else:
             path_hash = None
             leaf_payload = {
-                "bytes": file.bytes,
+                "bytes": hashed_bytes,
                 "sha3_512": sha3_512,
                 "path_rel": file.path_rel,
             }
@@ -119,7 +123,7 @@ async def hash_files(
         record = HashedFile(
             path_rel=None if redact else file.path_rel,
             path_hash=path_hash,
-            bytes=file.bytes,
+            bytes=hashed_bytes,
             sha3_512=sha3_512,
             leaf_hash=leaf.digest,
         )
@@ -132,7 +136,7 @@ async def hash_files(
                     "path_rel": file.path_rel,
                     "index": index,
                     "total": total,
-                    "bytes": file.bytes,
+                    "bytes": hashed_bytes,
                     "sha3_512_prefix": sha3_512[:16],
                 }
             )

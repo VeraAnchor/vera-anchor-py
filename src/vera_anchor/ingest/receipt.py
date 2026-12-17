@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import fields, is_dataclass
 from typing import Any, Final, Mapping, Sequence, TypedDict, NotRequired, cast
 
+from .._js_text import JS_WHITESPACE
 from ..hashing.contract import hash_json_digest
 from .errors import IngestError
 from .types import HederaNetwork, IngestMode, IngestObjectKind, IngestResult
@@ -101,10 +102,10 @@ def _strip_missing(obj: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _normalize_hedera_network(value: Any) -> HederaNetwork | None:
-    if value is _MISSING or value is None or str(value).strip() == "":
+    if value is _MISSING or value is None or str(value).strip(JS_WHITESPACE) == "":
         return None
 
-    network = str(value).strip().lower()
+    network = str(value).strip(JS_WHITESPACE).lower()
     if network not in ("testnet", "mainnet"):
         raise IngestError(
             "hedera_network_invalid",
@@ -150,7 +151,7 @@ def _js_number(value: Any) -> int:
         return int(value)
 
     if isinstance(value, str):
-        s = value.strip()
+        s = value.strip(JS_WHITESPACE)
         if s == "":
             return 0
         try:

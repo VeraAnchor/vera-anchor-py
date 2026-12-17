@@ -1,6 +1,6 @@
 # ============================================================================
 # File: vera_anchor/datasets/verifier.py
-# Version: 1.0-hf-datasets-verifier-v1 | Python port
+# Version: 1.1-hf-datasets-verifier-leaf-recompute | Python port
 # Purpose:
 #   Verify dataset bundles / receipts and optionally verify against a local
 #   directory.
@@ -11,13 +11,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Mapping
 
+from .._js_text import JS_WHITESPACE
 from ..hashing.contract import hash_json_digest
 from .bundle import bundle_digest, dataset_fingerprint, idempotency_key
 from .merkle import merkle_root
-from .types import AnchorInput, AnchorResult, DatasetIdentity, DatasetRules
+from .types import AnchorInput, AnchorResult, DatasetIdentity, DatasetRules, HashedFile
 from .validators import (
     DatasetReceiptV1,
     parse_dataset_bundle_v1,
@@ -74,7 +75,7 @@ def _js_number_or_zero(value: Any) -> int | float:
         return value
 
     if isinstance(value, str):
-        s = value.strip()
+        s = value.strip(JS_WHITESPACE)
         if s == "":
             return 0
         try:
@@ -164,11 +165,36 @@ def _to_replay_rules(value: Any) -> DatasetRules | None:
     return DatasetRules(**out)
 
 
+def _recompute_leaf_hash(file: HashedFile) -> str:
+    value: dict[str, Any] = {}
+    if file.path_rel:
+        value["path_rel"] = file.path_rel
+    if file.path_hash:
+        value["path_hash"] = file.path_hash
+    value["bytes"] = file.bytes
+    value["sha3_512"] = file.sha3_512
+    return hash_json_digest(
+        domain="va:dataset:leaf:v1",
+        value=value,
+        alg="sha3-512",
+        encoding="hex_lower",
+    )
+
+
 def verify_dataset_bundle(bundle: Any) -> DatasetVerifyResult:
     parsed = parse_dataset_bundle_v1(bundle)
     mismatches: list[DatasetVerifyMismatch] = []
 
-    recomputed_merkle = merkle_root(parsed.files)
+    recomputed_files: list[HashedFile] = []
+    for index, file in enumerate(parsed.files):
+        leaf_hash = _recompute_leaf_hash(file)
+        if file.leaf_hash != leaf_hash:
+            mismatches.append(
+                _mismatch(f"files[{index}].leaf_hash", leaf_hash, file.leaf_hash)
+            )
+        recomputed_files.append(replace(file, leaf_hash=leaf_hash))
+
+    recomputed_merkle = merkle_root(recomputed_files)
     recomputed_bundle_digest = bundle_digest(parsed)
     recomputed_fingerprint = dataset_fingerprint(parsed)
     recomputed_idem = idempotency_key(
@@ -261,7 +287,7 @@ def verify_submitted_anchor_evidence(
 
     recomputed_bundle_digest = bundle_digest(bundle)
     recomputed_fingerprint = dataset_fingerprint(bundle)
-    recomputed_merkle = merkle_root(bundle.files).root
+    recomputed_merkle = str((bundle_check.computed or {}).get("merkle_root") or merkle_root(bundle.files).root)
     recomputed_idem = idempotency_key(
         str(bundle.dataset_identity.dataset_key),
         recomputed_fingerprint,
@@ -452,7 +478,10 @@ async def verify_dataset_material_against_receipt_or_bundle(
 
         recomputed_bundle_digest = bundle_digest(parsed_bundle)
         recomputed_fingerprint = dataset_fingerprint(parsed_bundle)
-        recomputed_merkle_root = merkle_root(parsed_bundle.files).root
+        recomputed_merkle_root = str(
+            (bundle_check.computed or {}).get("merkle_root")
+            or merkle_root(parsed_bundle.files).root
+        )
 
         if local.bundle_digest != recomputed_bundle_digest:
             mismatches.append(

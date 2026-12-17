@@ -14,6 +14,7 @@ import base64
 import binascii
 from typing import Any, Iterable, Mapping, Optional
 
+from .._js_text import JS_WHITESPACE
 from .base_64_url import Base64UrlError, decode_base64url_strict
 from .hash import encode_digest
 from .limits import (
@@ -98,7 +99,7 @@ def _as_int(x: object, where: str) -> int:
 
 
 def _parse_domain(x: object) -> str:
-    d = _as_string(x).strip()
+    d = _as_string(x).strip(JS_WHITESPACE)
     if len(d) < DOMAIN_MIN or len(d) > DOMAIN_MAX:
         raise HashValidationError(
             "domain_invalid_length",

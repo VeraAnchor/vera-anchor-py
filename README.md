@@ -252,6 +252,24 @@ asyncio.run(main())
 
 A network-bound receipt carries its Hedera network identity inside the receipt itself. The network is part of the deterministic receipt integrity contract and does not need to be supplied separately for ordinary receipt verification.
 
+## Client configuration
+
+`HfLocalClientConfig` fields that control how requests are sent:
+
+- `base_url` must use `https`. Plain `http` is accepted only for a loopback host (`localhost`, `::1`, `127.0.0.0/8`), for local development. Any other `http` URL raises `ValueError("normalizeBaseUrl_insecure_base_url")`, because the API key would be sent in clear text.
+- `allow_insecure_http` (default `False`) permits plain `http` to any host. Set it only on a network you trust, for example a private test cluster. It must be a `bool`; any other value raises `ValueError("postJson_invalid_allow_insecure_http")`.
+- `timeout_ms` (default `30000`) limits each request. On expiry the call raises `HfLocalClientError` with code `HF_REQUEST_TIMEOUT`.
+- Redirects are never followed. A `3xx` response raises `HfLocalClientError` with code `HF_REDIRECT_REJECTED`; point `base_url` at the final address instead.
+
+```python
+config = HfLocalClientConfig(
+    base_url="http://hf.internal.test:8090",
+    auth=HfLocalAuth(apiKey=os.environ["HF_API_KEY"]),
+    allow_insecure_http=True,
+    timeout_ms=10_000,
+)
+```
+
 ## Dataset network identity
 
 Vera Anchor intentionally separates dataset content identity from ledger operation identity.

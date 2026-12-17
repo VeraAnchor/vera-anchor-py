@@ -12,6 +12,7 @@ import base64
 import math
 import re
 
+from .._js_text import JS_WHITESPACE
 from .limits import MAX_PAYLOAD_BYTES
 
 _B64URL_RE = re.compile(r"^[A-Za-z0-9_-]*$")
@@ -53,7 +54,7 @@ def decode_base64url_strict(
     if not isinstance(input_val, str):
         raise Base64UrlError("decodeBase64UrlStrict_invalid_input: must be string")
 
-    s = input_val.strip()
+    s = input_val.strip(JS_WHITESPACE)
 
     if not s:
         if allow_empty:

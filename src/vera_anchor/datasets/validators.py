@@ -21,7 +21,10 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Final, Literal, Mapping, TypedDict, cast
 
+from .._js_text import JS_WHITESPACE
 from ..hashing.contract import HF_HASH_CONTRACT_INFO
+from .errors import DatasetError
+from .path_norm import normalize_rel_path
 from .types import (
     AnchorResult,
     DatasetAnchorMode,
@@ -111,6 +114,7 @@ class AnchorExecuteRequestV1:
     publish_visibility: Literal["public", "unlisted"] | None = None
     set_active: bool | None = None
     issue_certificate: bool | None = None
+    dataset_visibility: Literal["private", "org", "public"] | None = None
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {
@@ -128,6 +132,8 @@ class AnchorExecuteRequestV1:
             out["metadata"] = self.metadata
         if self.evidence_pointer is not None:
             out["evidence_pointer"] = self.evidence_pointer
+        if self.dataset_visibility is not None:
+            out["dataset_visibility"] = self.dataset_visibility
         if self.publish_visibility is not None:
             out["publish_visibility"] = self.publish_visibility
         if self.set_active is not None:
@@ -149,6 +155,7 @@ class AnchorSubmitRequestV1:
     publish_visibility: Literal["public", "unlisted"] | None = None
     set_active: bool | None = None
     issue_certificate: bool | None = None
+    dataset_visibility: Literal["private", "org", "public"] | None = None
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {
@@ -163,6 +170,8 @@ class AnchorSubmitRequestV1:
             out["display_name"] = self.display_name
         if self.metadata is not None:
             out["metadata"] = self.metadata
+        if self.dataset_visibility is not None:
+            out["dataset_visibility"] = self.dataset_visibility
         if self.publish_visibility is not None:
             out["publish_visibility"] = self.publish_visibility
         if self.set_active is not None:
@@ -255,7 +264,7 @@ def _as_boolean_like(value: Any, where: str) -> bool:
     if isinstance(value, bool):
         return value
     if isinstance(value, str):
-        s = value.strip().lower()
+        s = value.strip(JS_WHITESPACE).lower()
         if s == "true":
             return True
         if s == "false":
@@ -267,7 +276,7 @@ def _as_boolean_like(value: Any, where: str) -> bool:
 
 
 def _expect_literal(value: Any, where: str, expected: str) -> str:
-    s = _as_string(value, where).strip()
+    s = _as_string(value, where).strip(JS_WHITESPACE)
     if s != expected:
         raise DatasetValidationError(
             f"{where}_invalid",
@@ -276,10 +285,36 @@ def _expect_literal(value: Any, where: str, expected: str) -> str:
     return expected
 
 
+def _as_strict_boolean(value: Any, where: str) -> bool:
+    # Evidence documents (bundle and receipt rules): the flag must already be a JSON boolean.
+    if not isinstance(value, bool):
+        raise DatasetValidationError(
+            f"{where}_invalid_boolean",
+            code="SCHEMA_INVALID",
+        )
+    return value
+
+
+def _as_verbatim_path_rel(value: Any, where: str, max_len: int) -> str | None:
+    # Bundle evidence: path_rel is used exactly as given (the scanner keeps leading/trailing
+    # spaces; trimming here would change the leaf, root and digests of valid bundles).
+    if value is _MISSING or value is None:
+        return None
+    s = _as_string(value, where)
+    if not s:
+        return None
+    if len(s.encode("utf-16-le", "surrogatepass")) // 2 > max_len:
+        raise DatasetValidationError(
+            f"{where}_too_long",
+            code="SCHEMA_INVALID",
+        )
+    return s
+
+
 def _as_optional_string(value: Any, where: str, max_len: int) -> str | None:
     if value is _MISSING or value is None:
         return None
-    s = _as_string(value, where).strip()
+    s = _as_string(value, where).strip(JS_WHITESPACE)
     if not s:
         return None
     if len(s) > max_len:
@@ -293,13 +328,24 @@ def _as_optional_string(value: Any, where: str, max_len: int) -> str | None:
 def _as_optional_hex512(value: Any, where: str) -> str | None:
     if value is _MISSING or value is None:
         return None
-    s = _as_string(value, where).strip().lower()
+    s = _as_string(value, where).strip(JS_WHITESPACE).lower()
     if not _RE_HEX512.fullmatch(s):
         raise DatasetValidationError(
             f"{where}_invalid_hex512",
             code="SCHEMA_INVALID",
         )
     return s
+
+
+def _as_strict_non_negative_int(value: Any, where: str) -> int | None:
+    # Evidence integers (bytes, counts) must be JSON numbers: numeric strings and booleans
+    # reject. An integral float such as 4.0 is accepted, as JS parses JSON 4.0 to 4.
+    # Request fields keep _as_optional_non_negative_int's coercion, like the Hash Factory API.
+    if value is _MISSING or value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise DatasetValidationError(f"{where}_invalid_int", code="SCHEMA_INVALID")
+    return _as_optional_non_negative_int(value, where)
 
 
 def _as_optional_non_negative_int(value: Any, where: str) -> int | None:
@@ -340,6 +386,21 @@ def _as_optional_non_negative_int(value: Any, where: str) -> int | None:
     return n
 
 
+def _parse_dataset_visibility(
+    value: Any,
+    where: str = "dataset_visibility",
+) -> Literal["private", "org", "public"] | None:
+    if value is _MISSING or value is None or value == "":
+        return None
+    s = _as_string(value, where).strip(JS_WHITESPACE).lower()
+    if s != "private" and s != "org" and s != "public":
+        raise DatasetValidationError(
+            f"{where}_invalid",
+            code="SCHEMA_INVALID",
+        )
+    return cast(Literal["private", "org", "public"], s)
+
+
 def _parse_anchor_mode(
     value: Any,
     where: str = "mode",
@@ -347,7 +408,7 @@ def _parse_anchor_mode(
 ) -> DatasetAnchorMode:
     if value is _MISSING or value is None:
         return cast(DatasetAnchorMode, default)
-    s = _as_string(value, where).strip()
+    s = _as_string(value, where).strip(JS_WHITESPACE)
     if s not in _VALID_MODES:
         raise DatasetValidationError(
             f"{where}_invalid",
@@ -363,7 +424,7 @@ def _parse_hedera_network(
     if value is _MISSING or value is None or value == "":
         return None
 
-    network = _as_string(value, where).strip().lower()
+    network = _as_string(value, where).strip(JS_WHITESPACE).lower()
     if network not in _VALID_HEDERA_NETWORKS:
         raise DatasetValidationError(
             f"{where}_invalid",
@@ -374,7 +435,7 @@ def _parse_hedera_network(
 
 
 def _parse_dataset_key(value: Any) -> str:
-    s = _as_string(value, "dataset_key").strip()
+    s = _as_string(value, "dataset_key").strip(JS_WHITESPACE)
     if not s or len(s) > MAX_DATASET_KEY_LEN or not _RE_DATASET_KEY.fullmatch(s):
         raise DatasetValidationError(
             "dataset_key_invalid",
@@ -384,7 +445,7 @@ def _parse_dataset_key(value: Any) -> str:
 
 
 def _normalize_request_dataset_key(value: Any) -> str:
-    s = _as_string(value, "dataset_key").strip().lower()
+    s = _as_string(value, "dataset_key").strip(JS_WHITESPACE).lower()
     s = re.sub(r"\s+", "-", s)
     s = re.sub(r"[^a-z0-9_.:-]", "", s)
     s = re.sub(r"-+", "-", s)
@@ -406,7 +467,7 @@ def _parse_request_dataset_key(value: Any) -> str:
 def _parse_program(value: Any) -> str | None:
     if value is _MISSING or value is None:
         return None
-    s = _as_string(value, "program").strip()
+    s = _as_string(value, "program").strip(JS_WHITESPACE)
     if not s:
         return None
     if not _RE_PROGRAM.fullmatch(s):
@@ -438,7 +499,7 @@ def _parse_string_array(
 
     out: list[str] = []
     for item in value:
-        raw = _as_string(item, where).strip()
+        raw = _as_string(item, where).strip(JS_WHITESPACE)
         if not raw:
             continue
         v = normalize(raw) if normalize is not None else raw
@@ -710,6 +771,7 @@ def parse_anchor_execute_request_v1(body: Any) -> AnchorExecuteRequestV1:
             "display_name",
             "metadata",
             "evidence_pointer",
+            "dataset_visibility",
             "publish_visibility",
             "set_active",
             "issue_certificate",
@@ -725,7 +787,7 @@ def parse_anchor_execute_request_v1(body: Any) -> AnchorExecuteRequestV1:
 
     hedera_network = _parse_hedera_network(body.get("hedera_network", _MISSING))
 
-    root_dir = _as_string(body.get("root_dir", _MISSING), "root_dir").strip()
+    root_dir = _as_string(body.get("root_dir", _MISSING), "root_dir").strip(JS_WHITESPACE)
     if not root_dir or len(root_dir) > MAX_ROOT_DIR_LEN:
         raise DatasetValidationError(
             "root_dir_invalid",
@@ -763,10 +825,11 @@ def parse_anchor_execute_request_v1(body: Any) -> AnchorExecuteRequestV1:
         if "metadata" not in body
         else _sanitize_json_value(body.get("metadata"))
     )
+    dataset_visibility = _parse_dataset_visibility(body.get("dataset_visibility", _MISSING))
 
     publish_visibility: Literal["public", "unlisted"] | None = None
     if publish_visibility_raw is not None:
-        v = publish_visibility_raw.strip().lower()
+        v = publish_visibility_raw.strip(JS_WHITESPACE).lower()
         if v != "public" and v != "unlisted":
             raise DatasetValidationError(
                 "publish_visibility_invalid",
@@ -777,6 +840,12 @@ def parse_anchor_execute_request_v1(body: Any) -> AnchorExecuteRequestV1:
     if mode == "register_and_anchor" and not evidence_pointer:
         raise DatasetValidationError(
             "evidence_pointer_required",
+            code="SCHEMA_INVALID",
+        )
+
+    if mode != "register_and_anchor" and dataset_visibility is not None:
+        raise DatasetValidationError(
+            "dataset_visibility_requires_register_and_anchor",
             code="SCHEMA_INVALID",
         )
 
@@ -792,6 +861,7 @@ def parse_anchor_execute_request_v1(body: Any) -> AnchorExecuteRequestV1:
         publish_visibility=publish_visibility,
         set_active=set_active,
         issue_certificate=issue_certificate,
+        dataset_visibility=dataset_visibility,
     )
 
 
@@ -812,6 +882,7 @@ def parse_anchor_submit_request_v1(body: Any) -> AnchorSubmitRequestV1:
             "display_name",
             "metadata",
             "evidence_pointer",
+            "dataset_visibility",
             "publish_visibility",
             "set_active",
             "issue_certificate",
@@ -857,6 +928,7 @@ def parse_anchor_submit_request_v1(body: Any) -> AnchorSubmitRequestV1:
         if "metadata" not in body
         else _sanitize_json_value(body.get("metadata"))
     )
+    dataset_visibility = _parse_dataset_visibility(body.get("dataset_visibility", _MISSING))
 
     publish_visibility: Literal["public", "unlisted"] | None = None
     publish_visibility_raw = _as_optional_string(
@@ -865,7 +937,7 @@ def parse_anchor_submit_request_v1(body: Any) -> AnchorSubmitRequestV1:
         32,
     )
     if publish_visibility_raw is not None:
-        v = publish_visibility_raw.strip().lower()
+        v = publish_visibility_raw.strip(JS_WHITESPACE).lower()
         if v != "public" and v != "unlisted":
             raise DatasetValidationError(
                 "publish_visibility_invalid",
@@ -896,10 +968,23 @@ def parse_anchor_submit_request_v1(body: Any) -> AnchorSubmitRequestV1:
         publish_visibility=publish_visibility,
         set_active=set_active,
         issue_certificate=issue_certificate,
+        dataset_visibility=dataset_visibility,
     )
 
 
-def _parse_hashed_file(value: Any) -> HashedFile:
+def _utf16_key(value: str) -> bytes:
+    # JS string comparison order (UTF-16 code units).
+    return value.encode("utf-16-be", "surrogatepass")
+
+
+def _is_normalized_rel_path(value: str) -> bool:
+    try:
+        return normalize_rel_path(value) == value
+    except DatasetError:
+        return False
+
+
+def _parse_hashed_file(value: Any, redact_paths: bool) -> HashedFile:
     if not _is_record(value):
         raise DatasetValidationError(
             "file_invalid",
@@ -912,17 +997,28 @@ def _parse_hashed_file(value: Any) -> HashedFile:
         "DatasetBundleV1.file",
     )
 
-    path_rel = _as_optional_string(value.get("path_rel", _MISSING), "path_rel", MAX_ROOT_DIR_LEN)
+    path_rel = _as_verbatim_path_rel(value.get("path_rel", _MISSING), "path_rel", MAX_ROOT_DIR_LEN)
     path_hash = _as_optional_hex512(value.get("path_hash", _MISSING), "path_hash")
     sha3_512 = _as_optional_hex512(value.get("sha3_512", _MISSING), "sha3_512")
     leaf_hash = _as_optional_hex512(value.get("leaf_hash", _MISSING), "leaf_hash")
-    bytes_value = _as_optional_non_negative_int(value.get("bytes", _MISSING), "bytes")
+    bytes_value = _as_strict_non_negative_int(value.get("bytes", _MISSING), "bytes")
 
     has_path_rel = bool(path_rel)
     has_path_hash = bool(path_hash)
     if has_path_rel == has_path_hash:
         raise DatasetValidationError(
             "file_path_variant_invalid",
+            code="SCHEMA_INVALID",
+        )
+    if redact_paths != has_path_hash:
+        raise DatasetValidationError(
+            "file_redact_paths_mismatch",
+            code="SCHEMA_INVALID",
+        )
+    # The bundle declares posix_rel_no_dotdot: path_rel must already be in normalised form.
+    if has_path_rel and not _is_normalized_rel_path(cast(str, path_rel)):
+        raise DatasetValidationError(
+            "path_rel_not_normalized",
             code="SCHEMA_INVALID",
         )
     if not sha3_512 or not leaf_hash or bytes_value is None:
@@ -1023,8 +1119,8 @@ def parse_dataset_bundle_v1(body: Any) -> DatasetBundleV1:
             Literal["posix_rel_no_dotdot"],
             _expect_literal(rules_raw.get("path_normalization", _MISSING), "path_normalization", "posix_rel_no_dotdot"),
         ),
-        follow_symlinks=_as_boolean_like(rules_raw.get("follow_symlinks", _MISSING), "follow_symlinks"),
-        redact_paths=_as_boolean_like(rules_raw.get("redact_paths", _MISSING), "redact_paths"),
+        follow_symlinks=_as_strict_boolean(rules_raw.get("follow_symlinks", _MISSING), "follow_symlinks"),
+        redact_paths=_as_strict_boolean(rules_raw.get("redact_paths", _MISSING), "redact_paths"),
         ordering=cast(
             Literal["path_rel_ascii_asc"],
             _expect_literal(rules_raw.get("ordering", _MISSING), "ordering", "path_rel_ascii_asc"),
@@ -1044,7 +1140,17 @@ def parse_dataset_bundle_v1(body: Any) -> DatasetBundleV1:
             "bundle_files_invalid",
             code="SCHEMA_INVALID",
         )
-    files = tuple(_parse_hashed_file(item) for item in files_raw)
+    files = tuple(_parse_hashed_file(item, rules.redact_paths) for item in files_raw)
+
+    # The bundle declares path_rel_ascii_asc: non-redacted paths must be strictly ascending
+    # (UTF-16 code unit order, as the scanner sorts), which also rules out duplicates.
+    if not rules.redact_paths:
+        for prev, cur in zip(files, files[1:]):
+            if not (_utf16_key(str(prev.path_rel)) < _utf16_key(str(cur.path_rel))):
+                raise DatasetValidationError(
+                    "files_path_order_invalid",
+                    code="SCHEMA_INVALID",
+                )
 
     merkle_raw = body.get("merkle", _MISSING)
     if not _is_record(merkle_raw):
@@ -1053,7 +1159,7 @@ def parse_dataset_bundle_v1(body: Any) -> DatasetBundleV1:
             code="SCHEMA_INVALID",
         )
     _assert_no_unknown_keys(merkle_raw, ["leaf_count", "root"], "DatasetBundleV1.merkle")
-    leaf_count = _as_optional_non_negative_int(merkle_raw.get("leaf_count", _MISSING), "leaf_count")
+    leaf_count = _as_strict_non_negative_int(merkle_raw.get("leaf_count", _MISSING), "leaf_count")
     root = _as_optional_hex512(merkle_raw.get("root", _MISSING), "root")
     if leaf_count is None or not root:
         raise DatasetValidationError(
@@ -1068,8 +1174,8 @@ def parse_dataset_bundle_v1(body: Any) -> DatasetBundleV1:
             code="SCHEMA_INVALID",
         )
     _assert_no_unknown_keys(summary_raw, ["file_count", "total_bytes"], "DatasetBundleV1.summary")
-    file_count = _as_optional_non_negative_int(summary_raw.get("file_count", _MISSING), "file_count")
-    total_bytes = _as_optional_non_negative_int(summary_raw.get("total_bytes", _MISSING), "total_bytes")
+    file_count = _as_strict_non_negative_int(summary_raw.get("file_count", _MISSING), "file_count")
+    total_bytes = _as_strict_non_negative_int(summary_raw.get("total_bytes", _MISSING), "total_bytes")
     if file_count is None or total_bytes is None:
         raise DatasetValidationError(
             "bundle_summary_invalid",
@@ -1130,14 +1236,14 @@ def parse_dataset_receipt_v1(body: Any) -> DatasetReceiptV1:
             code="SCHEMA_INVALID",
         )
 
-    receipt_id = _as_string(body.get("receipt_id", _MISSING), "receipt_id").strip().lower()
+    receipt_id = _as_string(body.get("receipt_id", _MISSING), "receipt_id").strip(JS_WHITESPACE).lower()
     if not receipt_id or len(receipt_id) > MAX_RECEIPT_ID_LEN or not _RE_HEX512.fullmatch(receipt_id):
         raise DatasetValidationError(
             "receipt_id_invalid",
             code="SCHEMA_INVALID",
         )
 
-    mode_raw = _as_string(body.get("mode", _MISSING), "mode").strip()
+    mode_raw = _as_string(body.get("mode", _MISSING), "mode").strip(JS_WHITESPACE)
     mode = _parse_anchor_mode(mode_raw, "mode")
     hedera_network = _parse_hedera_network(body.get("hedera_network", _MISSING))
     if mode == "hash_only" and hedera_network is not None:
@@ -1155,6 +1261,10 @@ def parse_dataset_receipt_v1(body: Any) -> DatasetReceiptV1:
             code="SCHEMA_INVALID",
         )
     rules = cast(dict[str, Any], _sanitize_json_value(rules_raw))
+    # Evidence rule flags must be JSON booleans when present (no "true"/"false" strings).
+    for flag in ("follow_symlinks", "redact_paths"):
+        if flag in rules:
+            _as_strict_boolean(rules[flag], f"rules.{flag}")
 
     evidence_raw = body.get("evidence", _MISSING)
     if not _is_record(evidence_raw):
@@ -1184,11 +1294,11 @@ def parse_dataset_receipt_v1(body: Any) -> DatasetReceiptV1:
         evidence_raw.get("idempotency_key", _MISSING),
         "idempotency_key",
     )
-    file_count = _as_optional_non_negative_int(
+    file_count = _as_strict_non_negative_int(
         evidence_raw.get("file_count", _MISSING),
         "file_count",
     )
-    total_bytes = _as_optional_non_negative_int(
+    total_bytes = _as_strict_non_negative_int(
         evidence_raw.get("total_bytes", _MISSING),
         "total_bytes",
     )
@@ -1248,7 +1358,7 @@ def parse_dataset_receipt_v1(body: Any) -> DatasetReceiptV1:
             _get_nested(core, "published", "hedera_network"),
         )
         for candidate in candidates:
-            if candidate is _MISSING or candidate is None or str(candidate).strip() == "":
+            if candidate is _MISSING or candidate is None or str(candidate).strip(JS_WHITESPACE) == "":
                 continue
             core_network = _parse_hedera_network(candidate, "core.hedera_network")
             if core_network is not None and core_network != hedera_network:
@@ -1303,7 +1413,7 @@ def parse_dataset_verify_request_v1(body: Any) -> DatasetVerifyRequestV1:
     root_dir = (
         None
         if "root_dir" not in body
-        else _as_string(body.get("root_dir"), "root_dir").strip()
+        else _as_string(body.get("root_dir"), "root_dir").strip(JS_WHITESPACE)
     )
 
     if receipt is None and bundle is None:

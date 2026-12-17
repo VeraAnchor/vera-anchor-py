@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
+from .._js_text import JS_WHITESPACE
 from ..hashing.contract import hash_json_digest
 from .bundle import build_bundle_v1, bundle_digest, dataset_fingerprint, idempotency_key
 from .errors import DatasetError
@@ -21,7 +22,11 @@ from .file_hash import HashProgress, hash_files
 from .merkle import merkle_root
 from .scan import ScanProgress, scan_dataset
 from .types import AnchorInput, AnchorPlan, AnchorResult
-from .validators import AnchorPlanRequestV1, parse_anchor_plan_request_v1
+from .validators import (
+    AnchorPlanRequestV1,
+    parse_anchor_execute_request_v1,
+    parse_anchor_plan_request_v1,
+)
 
 
 @dataclass(frozen=True)
@@ -45,7 +50,7 @@ def _to_plain_data(value: Any) -> Any:
 
 def plan_anchor(input_value: AnchorPlanRequestV1 | Mapping[str, Any]) -> AnchorPlan:
     parsed = parse_anchor_plan_request_v1(_to_plain_data(input_value))
-    dataset_key = str(parsed.identity.dataset_key).trim() if hasattr(str(parsed.identity.dataset_key), "trim") else str(parsed.identity.dataset_key).strip()
+    dataset_key = str(parsed.identity.dataset_key).trim() if hasattr(str(parsed.identity.dataset_key), "trim") else str(parsed.identity.dataset_key).strip(JS_WHITESPACE)
 
     if not dataset_key:
         raise DatasetError(
@@ -112,14 +117,17 @@ async def execute_anchor(
     input_value: AnchorInput,
     hooks: ExecuteAnchorHooks | None = None,
 ) -> AnchorResult:
-    dataset_key = str(input_value.identity.dataset_key).strip()
+    # Same as JS executeAnchor: validate and normalise (dataset_key, rules) first.
+    parsed = parse_anchor_execute_request_v1(_to_plain_data(input_value))
+
+    dataset_key = str(parsed.identity.dataset_key).strip(JS_WHITESPACE)
     if not dataset_key:
         raise DatasetError(
             "dataset_key_required",
             code="INPUT_INVALID",
         )
 
-    root_dir = str(input_value.root_dir).strip()
+    root_dir = str(parsed.root_dir).strip(JS_WHITESPACE)
     if not root_dir:
         raise DatasetError(
             "root_dir_required",
@@ -128,19 +136,19 @@ async def execute_anchor(
 
     files = await scan_dataset(
         root_dir,
-        input_value.rules,
+        parsed.rules,
         hooks.on_scan_progress if hooks is not None else None,
     )
     hashed = await hash_files(
         files,
-        input_value.rules,
+        parsed.rules,
         hooks.on_hash_progress if hooks is not None else None,
     )
     merkle = merkle_root(hashed)
 
     bundle = build_bundle_v1(
-        identity=input_value.identity,
-        rules=input_value.rules,
+        identity=parsed.identity,
+        rules=parsed.rules,
         files=hashed,
         merkle=merkle,
     )

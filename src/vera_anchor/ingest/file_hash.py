@@ -19,6 +19,7 @@ import os
 from dataclasses import dataclass
 from typing import Final, Literal, Optional
 
+from .._js_text import JS_WHITESPACE
 from ..hashing.hash_factory import hash_json, hash_utf8
 from .errors import IngestError
 from .limits import HASH_CHUNK_BYTES_DEFAULT, MAX_TEXT_BYTES_DEFAULT
@@ -109,7 +110,7 @@ TEXT_MEDIA_BY_SUFFIX: Final[dict[str, str]] = {
 
 def _suffix_of(path_value: object) -> str:
     raw = "" if path_value is None else str(path_value)
-    return os.path.splitext(raw)[1].strip().lower()
+    return os.path.splitext(raw)[1].strip(JS_WHITESPACE).lower()
 
 
 def infer_media_type_from_path(path_value: str) -> Optional[str]:

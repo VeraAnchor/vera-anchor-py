@@ -15,6 +15,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Final, Literal, Mapping, Optional, cast
 
+from .._js_text import JS_WHITESPACE
 from ..hashing.contract import HF_HASH_CONTRACT_INFO
 from .errors import IngestValidationError
 from .limits import (
@@ -177,7 +178,7 @@ def _as_string(value: Any, where: str) -> str:
 def _as_optional_string(value: Any, where: str, max_len: int) -> Optional[str]:
     if value is _MISSING or value is None:
         return None
-    s = _as_string(value, where).strip()
+    s = _as_string(value, where).strip(JS_WHITESPACE)
     if not s:
         return None
     if len(s) > max_len:
@@ -192,7 +193,7 @@ def _as_boolean_like(value: Any, where: str) -> bool:
     if isinstance(value, bool):
         return value
     if isinstance(value, str):
-        s = value.strip().lower()
+        s = value.strip(JS_WHITESPACE).lower()
         if s == "true":
             return True
         if s == "false":
@@ -214,7 +215,7 @@ def _coerce_number_like(value: Any) -> float:
         return value
 
     if isinstance(value, str):
-        s = value.strip()
+        s = value.strip(JS_WHITESPACE)
         if s == "":
             return 0.0
         try:
@@ -241,7 +242,7 @@ def _as_optional_non_negative_int(value: Any, where: str) -> Optional[int]:
 def _as_optional_hex512(value: Any, where: str) -> Optional[str]:
     if value is _MISSING or value is None:
         return None
-    s = _as_string(value, where).strip().lower()
+    s = _as_string(value, where).strip(JS_WHITESPACE).lower()
     if not _RE_HEX512.fullmatch(s):
         raise IngestValidationError(
             f"{where}_invalid_hex512",
@@ -271,7 +272,7 @@ def _parse_string_array(
 
     out: list[str] = []
     for item in value:
-        raw = _as_string(item, where).trim() if hasattr(str, "trim") else _as_string(item, where).strip()
+        raw = _as_string(item, where).trim() if hasattr(str, "trim") else _as_string(item, where).strip(JS_WHITESPACE)
         if not raw:
             continue
         v = normalize(raw) if normalize is not None else raw
@@ -335,7 +336,7 @@ def _sanitize_json_value(value: Any, depth: int = 0) -> Any:
 
 
 def _parse_mode(value: Any) -> IngestMode:
-    s = "hash_only" if value is _MISSING else _as_string(value, "mode").strip()
+    s = "hash_only" if value is _MISSING else _as_string(value, "mode").strip(JS_WHITESPACE)
     if s not in _VALID_MODES:
         raise IngestValidationError(
             "mode_invalid",
@@ -349,7 +350,7 @@ def _parse_hedera_network(value: Any) -> Optional[HederaNetwork]:
     if value is _MISSING or value is None or value == "":
         return None
 
-    network = _as_string(value, "hedera_network").strip().lower()
+    network = _as_string(value, "hedera_network").strip(JS_WHITESPACE).lower()
     if network not in ("testnet", "mainnet"):
         raise IngestValidationError(
             "hedera_network_invalid",
@@ -359,7 +360,7 @@ def _parse_hedera_network(value: Any) -> Optional[HederaNetwork]:
     return cast(HederaNetwork, network)
 
 def _parse_object_key(value: Any) -> str:
-    s = _as_string(value, "object_key").strip()
+    s = _as_string(value, "object_key").strip(JS_WHITESPACE)
     if not s or len(s) > MAX_OBJECT_KEY_LEN or not _RE_OBJECT_KEY.fullmatch(s):
         raise IngestValidationError(
             "object_key_invalid",
@@ -369,7 +370,7 @@ def _parse_object_key(value: Any) -> str:
 
 
 def _normalize_request_object_key(value: Any) -> str:
-    s = _as_string(value, "object_key").strip().lower()
+    s = _as_string(value, "object_key").strip(JS_WHITESPACE).lower()
     s = re.sub(r"\s+", "-", s)
     s = re.sub(r"[^a-z0-9_.:-]", "", s)
     s = re.sub(r"-+", "-", s)
@@ -391,7 +392,7 @@ def _parse_request_object_key(value: Any) -> str:
 def _parse_program(value: Any) -> Optional[str]:
     if value is _MISSING or value is None:
         return None
-    s = _as_string(value, "program").strip()
+    s = _as_string(value, "program").strip(JS_WHITESPACE)
     if not s:
         return None
     if len(s) > MAX_PROGRAM_LEN or not _RE_PROGRAM.fullmatch(s):
@@ -403,7 +404,7 @@ def _parse_program(value: Any) -> Optional[str]:
 
 
 def _parse_kind(value: Any, where: str = "object_kind") -> IngestMaterialKind:
-    s = _as_string(value, where).strip()
+    s = _as_string(value, where).strip(JS_WHITESPACE)
     if s not in _VALID_KINDS:
         raise IngestValidationError(
             f"{where}_invalid",
@@ -612,7 +613,7 @@ def _parse_file_material(value: Any) -> FileMaterial:
             code="SCHEMA_INVALID",
         )
 
-    path = _as_string(_mapping_get(value, "path"), "material.path").strip()
+    path = _as_string(_mapping_get(value, "path"), "material.path").strip(JS_WHITESPACE)
     if not path:
         raise IngestValidationError(
             "material.path_invalid",
@@ -640,7 +641,7 @@ def _parse_file_set_material(value: Any) -> FileSetMaterial:
             code="SCHEMA_INVALID",
         )
 
-    root_dir = _as_string(_mapping_get(value, "root_dir"), "material.root_dir").strip()
+    root_dir = _as_string(_mapping_get(value, "root_dir"), "material.root_dir").strip(JS_WHITESPACE)
     if not root_dir:
         raise IngestValidationError(
             "material.root_dir_invalid",
@@ -1345,7 +1346,7 @@ def parse_ingest_receipt_v1(body: Any) -> IngestReceiptV1:
             code="SCHEMA_INVALID",
         )
 
-    receipt_id = _as_string(_mapping_get(body, "receipt_id"), "receipt_id").strip().lower()
+    receipt_id = _as_string(_mapping_get(body, "receipt_id"), "receipt_id").strip(JS_WHITESPACE).lower()
     if not _RE_HEX512.fullmatch(receipt_id):
         raise IngestValidationError(
             "receipt_id_invalid",
@@ -1471,7 +1472,7 @@ def parse_ingest_verify_request_v1(body: Any) -> IngestVerifyRequestV1:
     root_dir_raw = (
         None
         if _mapping_get(body, "root_dir") is _MISSING
-        else _as_string(_mapping_get(body, "root_dir"), "root_dir").strip()
+        else _as_string(_mapping_get(body, "root_dir"), "root_dir").strip(JS_WHITESPACE)
     )
     root_dir = root_dir_raw if root_dir_raw else None
 
