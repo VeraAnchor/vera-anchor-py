@@ -252,27 +252,16 @@ def build_material() -> dict[str, Any]:
     raise RuntimeError(f"Unsupported TEST_OBJECT_KIND: {TEST_OBJECT_KIND}")
 
 
-def default_evidence_pointer(material: dict[str, Any]) -> str:
-    explicit = str(TEST_EVIDENCE_POINTER or "").strip()
-    if explicit:
-        return explicit
-
-    kind = material.get("kind")
-    if kind == "file_set":
-        return Path(os.path.abspath(material["root_dir"])).as_uri()
-    if kind == "file":
-        return Path(os.path.abspath(material["path"])).as_uri()
-    return ""
-
-
 async def main() -> None:
     material = build_material()
-    evidence_pointer = default_evidence_pointer(material)
-    if TEST_OBJECT_KIND in {"text", "json"} and not evidence_pointer:
+    # Submit needs an explicit pointer for every material kind. It is never
+    # derived from TEST_ROOT_DIR or TEST_FILE_PATH.
+    evidence_pointer = TEST_EVIDENCE_POINTER
+    if not evidence_pointer:
         raise RuntimeError(
-         f"Missing TEST_EVIDENCE_POINTER for {TEST_OBJECT_KIND}. "
-         "For text/json material, set an explicit evidence pointer such as inline://hello-world."
-    )
+            "Missing TEST_EVIDENCE_POINTER. Submit requires an explicit evidence "
+            "pointer for every material kind, such as inline://hello-world."
+        )
     hedera_network = parse_required_hedera_network(TEST_HEDERA_NETWORK)
     issue_certificate = parse_optional_boolean_env(TEST_ISSUE_CERTIFICATE)
 
