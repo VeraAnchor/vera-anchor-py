@@ -79,11 +79,20 @@ def _item_path_fields(path_rel: str, redact_paths: bool) -> dict[str, str]:
     return {"path_rel": normalized}
 
 
+def _utf16_key(value: str) -> bytes:
+    # JS string comparison order (UTF-16 code units).
+    return value.encode("utf-16-be", "surrogatepass")
+
+
 def _sort_items_deterministically(items: tuple[IngestItem, ...] | list[IngestItem]) -> tuple[IngestItem, ...]:
+    # deterministic_sort_v1: ascending UTF-16 code units of the path key, as the
+    # JS SDK, the verifiers and the server order items. Python's default string
+    # order is by code point, which differs when a U+E000..U+FFFF character
+    # meets a non-BMP one, and the server rejects a bundle in that order.
     out = sorted(
         list(items),
         key=lambda item: (
-            item.path_rel or item.path_hash or "",
+            _utf16_key(item.path_rel or item.path_hash or ""),
             item.item_kind,
             item.sha3_512,
         ),
