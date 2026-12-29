@@ -2,6 +2,30 @@
 
 All notable changes to `vera-anchor` will be documented here.
 
+## [Unreleased]
+
+### Breaking changes
+
+- Ingest no longer derives a default `evidence_pointer` for `file` and
+  `file_set` material (was `file://<absolute path>` of `material.path` or
+  `material.root_dir`). The pointer is the caller's value or omitted. The 0.3.0
+  entries about the default pointer applied to Datasets only.
+  - `execute_ingest_local_only` without a pointer returns a receipt with no
+    `pointers` block. Its `receipt_id` differs from the one 0.3.0 produced for
+    the same input, and no longer depends on the directory the files are in.
+  - `execute_ingest_local_then_submit` without a pointer raises
+    `EVIDENCE_POINTER_REQUIRED` before any request is sent, as it already did
+    for `text` and `json` material.
+  - Explicit pointers, including explicit `file://` values, are unchanged. To
+    reproduce an earlier receipt, pass the earlier pointer value explicitly.
+  - Fingerprint, bundle digest, Merkle root and idempotency key are unchanged.
+    Receipts already issued keep verifying.
+
+### Security
+
+- Ingest receipts and submit requests no longer carry an absolute local path
+  unless the caller passes one as `evidence_pointer`.
+
 ## [0.3.0] — 2026-12-17
 
 ### Breaking changes

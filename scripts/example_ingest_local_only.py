@@ -117,22 +117,11 @@ def build_material() -> dict[str, Any]:
     raise RuntimeError(f"Unsupported TEST_OBJECT_KIND: {TEST_OBJECT_KIND}")
 
 
-def default_evidence_pointer(material: dict[str, Any]) -> str:
-    explicit = str(TEST_EVIDENCE_POINTER or "").strip()
-    if explicit:
-        return explicit
-
-    kind = material.get("kind")
-    if kind == "file_set":
-        return Path(os.path.abspath(material["root_dir"])).as_uri()
-    if kind == "file":
-        return Path(os.path.abspath(material["path"])).as_uri()
-    return ""
-
-
 async def main() -> None:
     material = build_material()
-    evidence_pointer = default_evidence_pointer(material)
+    # The pointer is TEST_EVIDENCE_POINTER or omitted. It is never derived from
+    # TEST_ROOT_DIR or TEST_FILE_PATH, so no local absolute path enters the receipt.
+    evidence_pointer = TEST_EVIDENCE_POINTER
     hedera_network = parse_optional_hedera_network(TEST_HEDERA_NETWORK)
 
     if TEST_OBJECT_KIND in {"text", "json"} and not evidence_pointer:

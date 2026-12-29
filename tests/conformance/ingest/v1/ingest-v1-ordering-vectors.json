@@ -1,0 +1,932 @@
+{
+  "vector_schema": "vera.ingest.conformance.ordering.v1",
+  "ordering": "deterministic_sort_v1",
+  "comparison": "ascending UTF-16 code units of path_rel (or path_hash)",
+  "reference": {
+    "producer": "vera-anchor-js v0.3.0",
+    "commit": "f76a85b1be11ae58eb8141d428217a626475be2d",
+    "note": "Expected values are the JS SDK outputs for the same bytes."
+  },
+  "cases": [
+    {
+      "case_id": "ascii",
+      "code_point_order_differs": false,
+      "reason": "control: ASCII names only",
+      "input": {
+        "identity": {
+          "object_key": "synthetic-ascii",
+          "object_kind": "file_set"
+        },
+        "material": {
+          "kind": "file_set",
+          "rules": {
+            "redact_paths": false
+          },
+          "files": [
+            {
+              "path_rel": "A.txt",
+              "content_base64": "c3ludGhldGljIGFzY2lpIDAwNDEtMDAyRS0wMDc0LTAwNzgtMDA3NAo="
+            },
+            {
+              "path_rel": "a.txt",
+              "content_base64": "c3ludGhldGljIGFzY2lpIDAwNjEtMDAyRS0wMDc0LTAwNzgtMDA3NAo="
+            },
+            {
+              "path_rel": "b.txt",
+              "content_base64": "c3ludGhldGljIGFzY2lpIDAwNjItMDAyRS0wMDc0LTAwNzgtMDA3NAo="
+            },
+            {
+              "path_rel": "sub/z.txt",
+              "content_base64": "c3ludGhldGljIGFzY2lpIDAwNzMtMDA3NS0wMDYyLTAwMkYtMDA3QS0wMDJFLTAwNzQtMDA3OC0wMDc0Cg=="
+            },
+            {
+              "path_rel": "~.txt",
+              "content_base64": "c3ludGhldGljIGFzY2lpIDAwN0UtMDAyRS0wMDc0LTAwNzgtMDA3NAo="
+            }
+          ]
+        }
+      },
+      "expected": {
+        "evidence": {
+          "object_key": "synthetic-ascii",
+          "object_kind": "file_set",
+          "fingerprint": "961aadc468285083d59b0d08b7ce33a976d738d59f58af01d78d245396405e8cdecc52130b43e23b073be8664944dd605fbc6379485b033e84b7168d77d16e5f",
+          "bundle_digest": "e553bd6ce0bc964cd655c9e0fe7cfdd67748147883203e59f228863fb869a0992e998cd764854695076491eeb69746bc7a041b45afe2901ce0caa6c5b8f55ca7",
+          "merkle_root": "7df4877c9df23a8840e45d26c2165ff793e900fc12c5e3688fb7451b0a900337cf9bd85669c0649a1cad5ab042ec4421ddaf9b110eaebaef685bb3f21d8028e9",
+          "bundle": {
+            "bundle_version": "v1",
+            "hash_contract": {
+              "contract_id": "hf-contract-v1",
+              "frame": "hf:frame:v1",
+              "canonical_json": "hf:canonical-json:v1",
+              "algorithm": "sha3-512",
+              "encoding": "hex_lower"
+            },
+            "identity": {
+              "object_key": "synthetic-ascii",
+              "object_kind": "file_set"
+            },
+            "rules": {
+              "path_normalization": "posix_rel_no_dotdot",
+              "follow_symlinks": false,
+              "redact_paths": false,
+              "normalize_line_endings": false,
+              "ordering": "deterministic_sort_v1",
+              "merkle_rule": "dup_last_on_odd"
+            },
+            "items": [
+              {
+                "item_kind": "file",
+                "path_rel": "A.txt",
+                "media_type": "text/plain",
+                "bytes": 41,
+                "sha3_512": "04ac4912ed43d039b682c38d1de6fcce1c23d746fffd8a04c158863632491b5b09867639d3e666be5407ec296cea0b41e44d8c14d2116519668c16d3e99be079",
+                "leaf_hash": "ca72d68ebe77d4461d1b2c2cb6ed3f4bc9577be7feb9c37458d7fbd938df6d97ae8433620de88fbb91d0407104ed070096a09024af594b18cacf6f515cb36114"
+              },
+              {
+                "item_kind": "file",
+                "path_rel": "a.txt",
+                "media_type": "text/plain",
+                "bytes": 41,
+                "sha3_512": "2476590755d508ce3cc54a25b0763100ef672602190305595dbf24dcb3f39114c5ff321ac0be97bdda0ab1da1d41bf3b9046e95874ce631c3c7f462362f5f721",
+                "leaf_hash": "4e2b829659410e72c3a9fe079a738b47beccd7910acd7d57d7972b2d657ea771576d38e15a384e829cff8d56dece0f4c38b59db58abaeca7a35dd95d6495e013"
+              },
+              {
+                "item_kind": "file",
+                "path_rel": "b.txt",
+                "media_type": "text/plain",
+                "bytes": 41,
+                "sha3_512": "b6d7d8ad892d10c0109b2f0dbec03b093808fde6254e9737133c31b454e9250f8aa19547fd367f4a4b3aca1e5c880ed726f482ff74b9f67e08f617013888e8ff",
+                "leaf_hash": "e21482b99826a5f806271cee2b94b123af1ec08082c30b374233649fb7018606db5a6cf6e6884ae2257a612fb23267d456126850af6ac14951532aca2a7b3cdf"
+              },
+              {
+                "item_kind": "file",
+                "path_rel": "sub/z.txt",
+                "media_type": "text/plain",
+                "bytes": 61,
+                "sha3_512": "6daa6079ff52e0446cf47301f98e14515632d336a2e89426fa8df25fc15460d44b231e6864d662c66c4705ab27c8589491831e8e0c22c705440e20c52f525963",
+                "leaf_hash": "5ae908b132c2e7599e50aac0e5df50021bb858c5cf395a03d104e6ccecde08edad60d2c3f54aa4886e6c0c74e59bece40fb725850e8ba081e462ddb363621fbd"
+              },
+              {
+                "item_kind": "file",
+                "path_rel": "~.txt",
+                "media_type": "text/plain",
+                "bytes": 41,
+                "sha3_512": "eff02995e814f3cba2d218e7a57eec4168a36dadc82b97348461b1508116c11464b289afc779197cba50a0a13bace57fcb50546e7782ad2815a28beba57571fd",
+                "leaf_hash": "f62f741008aa92b1fdb707e9b94b5cf4c4f98bb0c3ff37f3ea9b4dc17c5dcceaf63b9c8c25edbf01aee59af50bb14d8b9d5c2512b7c663467380e8c20a86d48a"
+              }
+            ],
+            "merkle": {
+              "leaf_count": 5,
+              "root": "7df4877c9df23a8840e45d26c2165ff793e900fc12c5e3688fb7451b0a900337cf9bd85669c0649a1cad5ab042ec4421ddaf9b110eaebaef685bb3f21d8028e9"
+            },
+            "summary": {
+              "item_count": 5,
+              "total_bytes": 225
+            }
+          },
+          "idempotency_key": "12cb52ba9f90bde53f2b996f0a8cfbff5669abe60e056b5af8b4896a072080d3da65401fb5bb05ce8461a185c4b24d25fb416e3163b0ab57b2d292228a05fa67"
+        },
+        "path_order": [
+          "A.txt",
+          "a.txt",
+          "b.txt",
+          "sub/z.txt",
+          "~.txt"
+        ]
+      }
+    },
+    {
+      "case_id": "bmp-low",
+      "code_point_order_differs": false,
+      "reason": "control: BMP names below the surrogate range (U+00E9, e+U+0301, U+4E2D)",
+      "input": {
+        "identity": {
+          "object_key": "synthetic-bmp-low",
+          "object_kind": "file_set"
+        },
+        "material": {
+          "kind": "file_set",
+          "rules": {
+            "redact_paths": false
+          },
+          "files": [
+            {
+              "path_rel": "a.txt",
+              "content_base64": "c3ludGhldGljIGJtcC1sb3cgMDA2MS0wMDJFLTAwNzQtMDA3OC0wMDc0Cg=="
+            },
+            {
+              "path_rel": "\u00e9.txt",
+              "content_base64": "c3ludGhldGljIGJtcC1sb3cgMDBFOS0wMDJFLTAwNzQtMDA3OC0wMDc0Cg=="
+            },
+            {
+              "path_rel": "e\u0301.txt",
+              "content_base64": "c3ludGhldGljIGJtcC1sb3cgMDA2NS0wMzAxLTAwMkUtMDA3NC0wMDc4LTAwNzQK"
+            },
+            {
+              "path_rel": "\u4e2d.txt",
+              "content_base64": "c3ludGhldGljIGJtcC1sb3cgNEUyRC0wMDJFLTAwNzQtMDA3OC0wMDc0Cg=="
+            }
+          ]
+        }
+      },
+      "expected": {
+        "evidence": {
+          "object_key": "synthetic-bmp-low",
+          "object_kind": "file_set",
+          "fingerprint": "deef0ac7944c04fc1c83ef55fe22e96fa7d458f1871e7b27f518c8921a17b8b7f6d0caabc2086b903e7cf4825a50453948899458fd5420e1197c7386c5325965",
+          "bundle_digest": "faaefe8b1bd07f27261e554b85040bd99bea62165774fd19f6697319c24189defae13532ff9158e5fac86c03418e3b75d103246bcd7943b5df7f2bc39ff08a68",
+          "merkle_root": "e4a771e47af2a884c53f0388283755e5ba003fabf02f6639a39fe41ba35194a7b73928e95271e832ba1d55a02b98c788b7081c1b3b257086d8856f603f2b1ac3",
+          "bundle": {
+            "bundle_version": "v1",
+            "hash_contract": {
+              "contract_id": "hf-contract-v1",
+              "frame": "hf:frame:v1",
+              "canonical_json": "hf:canonical-json:v1",
+              "algorithm": "sha3-512",
+              "encoding": "hex_lower"
+            },
+            "identity": {
+              "object_key": "synthetic-bmp-low",
+              "object_kind": "file_set"
+            },
+            "rules": {
+              "path_normalization": "posix_rel_no_dotdot",
+              "follow_symlinks": false,
+              "redact_paths": false,
+              "normalize_line_endings": false,
+              "ordering": "deterministic_sort_v1",
+              "merkle_rule": "dup_last_on_odd"
+            },
+            "items": [
+              {
+                "item_kind": "file",
+                "path_rel": "a.txt",
+                "media_type": "text/plain",
+                "bytes": 43,
+                "sha3_512": "eef4597b7c02aba65807a640e6e8553bf45c5efb37cf8802bbbd79c38394584181b3705bd58589b2a353859932dc22925ed5a0f05c4b36237a97d0defbb0ab56",
+                "leaf_hash": "7fda3eb02e776da31b1868587427e8589664bfcb803c57dfd5042a726090e87ab52a68dc1f352865b3ac08fb2f9e002bb2d3ecbf9a8c60a27ae92933dfbef7c2"
+              },
+              {
+                "item_kind": "file",
+                "path_rel": "e\u0301.txt",
+                "media_type": "text/plain",
+                "bytes": 48,
+                "sha3_512": "5a3d12c396ede6a2ea1616c12bff74b408453c2cf42e6c3be91a7c8673a743f3aa40cf53f19c7c8abc8f36c768e8bdec57aeb25995cafcb898535a5ebad47519",
+                "leaf_hash": "4b7a30e1254a356cf0f8d49a09426e69783532638419a9b5610d885daf1dddd06958ff8ec5c0a9b9913a2ce2900ea449c5b28b2a7b7513e1792386b7a27c0bea"
+              },
+              {
+                "item_kind": "file",
+                "path_rel": "\u00e9.txt",
+                "media_type": "text/plain",
+                "bytes": 43,
+                "sha3_512": "cdfcd23f217832ce1672e2236e0b4eca5946c9be1267c688c54ff17a24ab8d1c3d9437969f2700a9e9b9417f5eae33ab9fedb27cccb0239a4e02b2d0dd9325f4",
+                "leaf_hash": "7fe1fde408613a66b519a02414e4d55a7a4bc39d167558435c399d9fd7e4f5c7290f1b68fa87a3cf82186f988dfcc8c6c5c123f09c8d9e445a4c3e714c2f52f5"
+              },
+              {
+                "item_kind": "file",
+                "path_rel": "\u4e2d.txt",
+                "media_type": "text/plain",
+                "bytes": 43,
+                "sha3_512": "8d4e96a703892bd7eb86a73bcdd230d586a36ea192912695720bb09564fa63487a376ba5a4a7a8ae80e0bfd0869b5fe11d5c482d3a9a2004aaa87605d21caf72",
+                "leaf_hash": "4c548ab42be6dc2d0beb80a3e7d27d1d336d3a8bf43bfe6ecbe79c91f30205e80836b0e4418eb285577d2d2f2d352d6d8552a7263dd983dd243c1164bc60e127"
+              }
+            ],
+            "merkle": {
+              "leaf_count": 4,
+              "root": "e4a771e47af2a884c53f0388283755e5ba003fabf02f6639a39fe41ba35194a7b73928e95271e832ba1d55a02b98c788b7081c1b3b257086d8856f603f2b1ac3"
+            },
+            "summary": {
+              "item_count": 4,
+              "total_bytes": 177
+            }
+          },
+          "idempotency_key": "a5be955a57ed4832dbbd525b94a4456870491548dc7f9b1f425288e0df4a441a50ed4011b0514f67a13e5c0e0ef3af8286736c0b83454ac54c12099df8501872"
+        },
+        "path_order": [
+          "a.txt",
+          "e\u0301.txt",
+          "\u00e9.txt",
+          "\u4e2d.txt"
+        ]
+      }
+    },
+    {
+      "case_id": "bmp-high-only",
+      "code_point_order_differs": false,
+      "reason": "control: BMP names above the surrogate range only (U+FB01, U+FF5E)",
+      "input": {
+        "identity": {
+          "object_key": "synthetic-bmp-high-only",
+          "object_kind": "file_set"
+        },
+        "material": {
+          "kind": "file_set",
+          "rules": {
+            "redact_paths": false
+          },
+          "files": [
+            {
+              "path_rel": "a.txt",
+              "content_base64": "c3ludGhldGljIGJtcC1oaWdoLW9ubHkgMDA2MS0wMDJFLTAwNzQtMDA3OC0wMDc0Cg=="
+            },
+            {
+              "path_rel": "\ufb01.txt",
+              "content_base64": "c3ludGhldGljIGJtcC1oaWdoLW9ubHkgRkIwMS0wMDJFLTAwNzQtMDA3OC0wMDc0Cg=="
+            },
+            {
+              "path_rel": "\uff5e.txt",
+              "content_base64": "c3ludGhldGljIGJtcC1oaWdoLW9ubHkgRkY1RS0wMDJFLTAwNzQtMDA3OC0wMDc0Cg=="
+            }
+          ]
+        }
+      },
+      "expected": {
+        "evidence": {
+          "object_key": "synthetic-bmp-high-only",
+          "object_kind": "file_set",
+          "fingerprint": "24105c5523a094f65f9f1f45f489e1bab0ee341ebb63017fee2c0524bb47ec006f0f662cae58287fc0626f056cb4e2a4453bfcf6fd346e75fad2574a40bf27c5",
+          "bundle_digest": "52cce4e8d6c62581ac13d463d0cfd86a94e8dfc50077cfcd3eebc3a8de7931ba987d45de7ff2066f13a83553ec271bd869780092fde78ea98157078d49b91622",
+          "merkle_root": "c89c0e05bdeaa7cddae853e34096ff8ee5209d95e544b374431c93588e1ff25ef27fb5bb042855fa0d1d2dce636ff0ee4d3183b6df09d77ba54fd443c3d2fb7b",
+          "bundle": {
+            "bundle_version": "v1",
+            "hash_contract": {
+              "contract_id": "hf-contract-v1",
+              "frame": "hf:frame:v1",
+              "canonical_json": "hf:canonical-json:v1",
+              "algorithm": "sha3-512",
+              "encoding": "hex_lower"
+            },
+            "identity": {
+              "object_key": "synthetic-bmp-high-only",
+              "object_kind": "file_set"
+            },
+            "rules": {
+              "path_normalization": "posix_rel_no_dotdot",
+              "follow_symlinks": false,
+              "redact_paths": false,
+              "normalize_line_endings": false,
+              "ordering": "deterministic_sort_v1",
+              "merkle_rule": "dup_last_on_odd"
+            },
+            "items": [
+              {
+                "item_kind": "file",
+                "path_rel": "a.txt",
+                "media_type": "text/plain",
+                "bytes": 49,
+                "sha3_512": "94ca9fdf702d8963ddd3619962f2e58aaf234b850283766dd6b18b79a17a8eae733492ff8fc686e410b51a112ecee46b2ad7f76c54ae64ae0f543ec2ee9069c7",
+                "leaf_hash": "1ba1e1ac2ac479e9f8ddf550175a2c52e45fcc15031722c9931987c813b2f38fd31fef79a4fce05b13f2e0a114d8ab13fccedac4a699fcf6d16564770fd39fd5"
+              },
+              {
+                "item_kind": "file",
+                "path_rel": "\ufb01.txt",
+                "media_type": "text/plain",
+                "bytes": 49,
+                "sha3_512": "27ba9931b2fe1451393f78141cd1163cbee22a83413a92b4ffdfbba9e4ee4349adda243709f8eec7db0694de17840571e811477530155746dfbd8d6e22b72c45",
+                "leaf_hash": "3482b05fb58d08036bfc3a08daa75103690ebed2c57ce323edbf4eb8059577e20ccebb4ea63854d33a158dcf37dc961b08bc2f9cfabcb40be4842001a3152fa9"
+              },
+              {
+                "item_kind": "file",
+                "path_rel": "\uff5e.txt",
+                "media_type": "text/plain",
+                "bytes": 49,
+                "sha3_512": "18aa5490fabc3a74359d0ddb29cfd9ac1adf08b4664cd847e5664a3f44f23064af7435553b976b062775d34deadc9fcc3de0721ecdbadf89eae179f36dcdf748",
+                "leaf_hash": "9620fc62a378f232ddfdf8678e28e91c4cdda44d1d1304c5c917d89c4b4fe569cc6abda713539e9d01e5ce3974535f36b9f095c42f413f108c6f11e0c34f51b1"
+              }
+            ],
+            "merkle": {
+              "leaf_count": 3,
+              "root": "c89c0e05bdeaa7cddae853e34096ff8ee5209d95e544b374431c93588e1ff25ef27fb5bb042855fa0d1d2dce636ff0ee4d3183b6df09d77ba54fd443c3d2fb7b"
+            },
+            "summary": {
+              "item_count": 3,
+              "total_bytes": 147
+            }
+          },
+          "idempotency_key": "09ba13b92f485b58b5cb1f27f8c11be0fbfacc15af39bd5e78bc115122a7504b88b3633a851075ac50b7def918e600d7b974b62b28cc3f1ebdeceb5e8bac2e54"
+        },
+        "path_order": [
+          "a.txt",
+          "\ufb01.txt",
+          "\uff5e.txt"
+        ]
+      }
+    },
+    {
+      "case_id": "non-bmp-only",
+      "code_point_order_differs": false,
+      "reason": "control: non-BMP names only (U+10000, U+1F600)",
+      "input": {
+        "identity": {
+          "object_key": "synthetic-non-bmp-only",
+          "object_kind": "file_set"
+        },
+        "material": {
+          "kind": "file_set",
+          "rules": {
+            "redact_paths": false
+          },
+          "files": [
+            {
+              "path_rel": "a.txt",
+              "content_base64": "c3ludGhldGljIG5vbi1ibXAtb25seSAwMDYxLTAwMkUtMDA3NC0wMDc4LTAwNzQK"
+            },
+            {
+              "path_rel": "\ud800\udc00.txt",
+              "content_base64": "c3ludGhldGljIG5vbi1ibXAtb25seSAxMDAwMC0wMDJFLTAwNzQtMDA3OC0wMDc0Cg=="
+            },
+            {
+              "path_rel": "\ud83d\ude00.txt",
+              "content_base64": "c3ludGhldGljIG5vbi1ibXAtb25seSAxRjYwMC0wMDJFLTAwNzQtMDA3OC0wMDc0Cg=="
+            }
+          ]
+        }
+      },
+      "expected": {
+        "evidence": {
+          "object_key": "synthetic-non-bmp-only",
+          "object_kind": "file_set",
+          "fingerprint": "c676a5edc72138c788a5b7aa6aed22f534b99f39e0a8d08f41d62d8d0a855ec6d22ac85b1d58f54d596db5f08630d65baed34a5ac2adedffd3d6c0c24bcf1f7f",
+          "bundle_digest": "6165f6df98bc3a3591ea3261048a9e0718cc4fe8c374a37d8223cd4a73b04fb58ace26a031c2f71183cd46ad646606cfce7a4eb5e6d0e96d668b41588a125465",
+          "merkle_root": "c4eb0645388f78a21c10369909facfa8dc45de36b7a45b603dcea8556aec7c446b7579f723d49a71557d0edbbebd228735d6ff59a61070468ae6606211995309",
+          "bundle": {
+            "bundle_version": "v1",
+            "hash_contract": {
+              "contract_id": "hf-contract-v1",
+              "frame": "hf:frame:v1",
+              "canonical_json": "hf:canonical-json:v1",
+              "algorithm": "sha3-512",
+              "encoding": "hex_lower"
+            },
+            "identity": {
+              "object_key": "synthetic-non-bmp-only",
+              "object_kind": "file_set"
+            },
+            "rules": {
+              "path_normalization": "posix_rel_no_dotdot",
+              "follow_symlinks": false,
+              "redact_paths": false,
+              "normalize_line_endings": false,
+              "ordering": "deterministic_sort_v1",
+              "merkle_rule": "dup_last_on_odd"
+            },
+            "items": [
+              {
+                "item_kind": "file",
+                "path_rel": "a.txt",
+                "media_type": "text/plain",
+                "bytes": 48,
+                "sha3_512": "da1b93e066f4d32209192630795b15bbc4a0710f6f668112a2821aedb8404510be6b2a2323fa5a784bc03e0b55a25671c7a6ba9fd0439ccf0f65569b4787dfd9",
+                "leaf_hash": "ab5aa8b56faccd413db310be90e12d68c0a22aa6f56f23381a4ab212074a44208538e98cba50bf1c104f7ca72f36cd7a6be48a1943496a5eb01e100dd2c37b70"
+              },
+              {
+                "item_kind": "file",
+                "path_rel": "\ud800\udc00.txt",
+                "media_type": "text/plain",
+                "bytes": 49,
+                "sha3_512": "7d00cd79b197e3c26a45580c0cad88acb4f38be69888222fcaed798c63bf65899a5a0095e45675602f4fe1de2ee4f404d72225be2b7e32474d4ab3cdf6cb00e5",
+                "leaf_hash": "2ca21dbe5c04044afb7b26d2479b305b73a7584120462c555482724e96ba4a3851202e6a32a679e0cf49a6cec626e6e00e7056b420ea7b64261cfe3a701105ea"
+              },
+              {
+                "item_kind": "file",
+                "path_rel": "\ud83d\ude00.txt",
+                "media_type": "text/plain",
+                "bytes": 49,
+                "sha3_512": "509e04789a4a31b1c23ddee854464f227d4e6b9b00c12d4a3689efe81096746e59bf6fa1559690bcb268190366f6e42daa80c50ceef0ec4c9e5dcdbce3e7efc0",
+                "leaf_hash": "d8d8c401c142e08cc3e5f3b96b868e98a7d0e3abcc636dffdc051ff7adfbf45089b7ba167c7dd95eff99e3cbb027da602c6aaf240ca7a7ce8a6ca8c3397ee621"
+              }
+            ],
+            "merkle": {
+              "leaf_count": 3,
+              "root": "c4eb0645388f78a21c10369909facfa8dc45de36b7a45b603dcea8556aec7c446b7579f723d49a71557d0edbbebd228735d6ff59a61070468ae6606211995309"
+            },
+            "summary": {
+              "item_count": 3,
+              "total_bytes": 146
+            }
+          },
+          "idempotency_key": "258872b721d992c7fe9bc1d2c45cfab368953d94fc4de6bc9d9fdec2a77b1b8c88b334ca9f33520e837b982ff780f222496ab2aee9b1d9136dea360769407b19"
+        },
+        "path_order": [
+          "a.txt",
+          "\ud800\udc00.txt",
+          "\ud83d\ude00.txt"
+        ]
+      }
+    },
+    {
+      "case_id": "mixed",
+      "code_point_order_differs": true,
+      "reason": "U+10000 and U+1F600 (lead units D800, D83D) sort before U+FB01 and U+FF5E",
+      "input": {
+        "identity": {
+          "object_key": "synthetic-mixed",
+          "object_kind": "file_set"
+        },
+        "material": {
+          "kind": "file_set",
+          "rules": {
+            "redact_paths": false
+          },
+          "files": [
+            {
+              "path_rel": "a.txt",
+              "content_base64": "c3ludGhldGljIG1peGVkIDAwNjEtMDAyRS0wMDc0LTAwNzgtMDA3NAo="
+            },
+            {
+              "path_rel": "\u4e2d.txt",
+              "content_base64": "c3ludGhldGljIG1peGVkIDRFMkQtMDAyRS0wMDc0LTAwNzgtMDA3NAo="
+            },
+            {
+              "path_rel": "\ufb01.txt",
+              "content_base64": "c3ludGhldGljIG1peGVkIEZCMDEtMDAyRS0wMDc0LTAwNzgtMDA3NAo="
+            },
+            {
+              "path_rel": "\uff5e.txt",
+              "content_base64": "c3ludGhldGljIG1peGVkIEZGNUUtMDAyRS0wMDc0LTAwNzgtMDA3NAo="
+            },
+            {
+              "path_rel": "\ud800\udc00.txt",
+              "content_base64": "c3ludGhldGljIG1peGVkIDEwMDAwLTAwMkUtMDA3NC0wMDc4LTAwNzQK"
+            },
+            {
+              "path_rel": "\ud83d\ude00.txt",
+              "content_base64": "c3ludGhldGljIG1peGVkIDFGNjAwLTAwMkUtMDA3NC0wMDc4LTAwNzQK"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "evidence": {
+          "object_key": "synthetic-mixed",
+          "object_kind": "file_set",
+          "fingerprint": "cce21e731c17c633eaf158dd789f75e5d8918309bbc787657546c746dc33209e9b457f6d1af7409d9f5918c489f22a9e4d3662b3dd7c8ec146b5b50bc6d17452",
+          "bundle_digest": "c37d55d866cf9bcfb843cafb26e21bbcf6afbbd04a380edab085f4eb1578dda2d52262c877aeefe881848b0efd14395a9d61a95028b0839ed5bb57daffe574f3",
+          "merkle_root": "71f330fb35573fa8a29c9785a1982056700963a2c3f6e5e6cbc1fe140ce7316949c579b7c3803cae9838fd3f66da4db9635e35fe6c2f505cb6abeb1b2f303b99",
+          "bundle": {
+            "bundle_version": "v1",
+            "hash_contract": {
+              "contract_id": "hf-contract-v1",
+              "frame": "hf:frame:v1",
+              "canonical_json": "hf:canonical-json:v1",
+              "algorithm": "sha3-512",
+              "encoding": "hex_lower"
+            },
+            "identity": {
+              "object_key": "synthetic-mixed",
+              "object_kind": "file_set"
+            },
+            "rules": {
+              "path_normalization": "posix_rel_no_dotdot",
+              "follow_symlinks": false,
+              "redact_paths": false,
+              "normalize_line_endings": false,
+              "ordering": "deterministic_sort_v1",
+              "merkle_rule": "dup_last_on_odd"
+            },
+            "items": [
+              {
+                "item_kind": "file",
+                "path_rel": "a.txt",
+                "media_type": "text/plain",
+                "bytes": 41,
+                "sha3_512": "b5c1b7f808c8e361eb405668e09851c9716c8c26a3a39a319b357cbf30fb47361f127613678de4f522cace22c4877611bd777241f959ce9b3aef05f1bf68495e",
+                "leaf_hash": "d1519050f345b90c62286ff7faed1ad7b3557a6540a90312ac696088fc2dff28f763ffe7225069b03c2b9736776e7518b1e6deaabb7bf4c9fa44b8d73e31619b"
+              },
+              {
+                "item_kind": "file",
+                "path_rel": "\u4e2d.txt",
+                "media_type": "text/plain",
+                "bytes": 41,
+                "sha3_512": "2aed3b00456f50b4a299957d1eb4142f535f0343a12b59ea2c13807bbecebcc0aa1666c2f2d484a6c9fb2c24314fab910b8bda3bfe410ef549f6e5dd6b362cf5",
+                "leaf_hash": "8db3d53adf6fdd297215f8d86662d85ec70b79cac472db529748566dae4738bb5a55ef8cdf380cbfecabbaf9ef695ee768c7e305c71a03e36944ea4a9f23cf93"
+              },
+              {
+                "item_kind": "file",
+                "path_rel": "\ud800\udc00.txt",
+                "media_type": "text/plain",
+                "bytes": 42,
+                "sha3_512": "e500e18880116fbda322530ba6edf6ab476319f04e050cc8ecb093347cb7b3213f6dac5f6ba48b64f1c3adfe5ea51bf702680ed1d4952c011163cec3d9c4ffca",
+                "leaf_hash": "67b07965794722f1cac9c3962b49be159580c70e0e4f3baa10c371b292349333a8c4a3c480dcf5ee9e0d881f371eb19de508ff843e1d6fef00f2fc7524a0fa71"
+              },
+              {
+                "item_kind": "file",
+                "path_rel": "\ud83d\ude00.txt",
+                "media_type": "text/plain",
+                "bytes": 42,
+                "sha3_512": "8db2467be32a48f9ff136c06930701d31036831c9d9eb5731a310726126223b0da13b89937bd8c4ae3dcb4f490f758365dfbd78c7ca5bf5cf6afb9186e8ba8ec",
+                "leaf_hash": "7f4da6032d0aa716ddaef4c6f18f737714b7135de4850b0d2ba981a792856e9895062be75dc554b1613fb83cf5a7c4c4b7513b35de2640ba90692abd7305b6f2"
+              },
+              {
+                "item_kind": "file",
+                "path_rel": "\ufb01.txt",
+                "media_type": "text/plain",
+                "bytes": 41,
+                "sha3_512": "f90dae69e7d5189cfac17f9b1aa8826fbd949586b4611155d8aca67cafe239771e106d11a28efd131bb7ebc2f646c5d48b986ce2612ba8934fb3ed254c581a11",
+                "leaf_hash": "a21491836cc3749bec6133a05550e0dcb54d2b1cc0b7b9373e54d53acf4cfd3a8e0b1fa3eaf6edf7344f395e8fbe477fed66958fac0963e9269c64089a1e8272"
+              },
+              {
+                "item_kind": "file",
+                "path_rel": "\uff5e.txt",
+                "media_type": "text/plain",
+                "bytes": 41,
+                "sha3_512": "a6e7966e47b0920883a025060490859738a8d0e34d1d939f61102cb6099d1d157ff951cbf8c7ba1173a1d1208355624e669aeb8736737e842b6e9cced6cfb7d6",
+                "leaf_hash": "1aaaa06707a4db3135ad38476d948bf8c982fffa89cffcde0987e7e3d818b05bc6187afda11d4dee944553a7dd0b3aad3c83145ee09cd7decfc6ec565ef1fa59"
+              }
+            ],
+            "merkle": {
+              "leaf_count": 6,
+              "root": "71f330fb35573fa8a29c9785a1982056700963a2c3f6e5e6cbc1fe140ce7316949c579b7c3803cae9838fd3f66da4db9635e35fe6c2f505cb6abeb1b2f303b99"
+            },
+            "summary": {
+              "item_count": 6,
+              "total_bytes": 248
+            }
+          },
+          "idempotency_key": "339ac9d0ec5f7dc765a1dcb4ac8f87f9587073de857c64db61870e9141e6e113b7ba8d9f0b185898a406e05803107bd2c22eae718fe1d7a2354ff16e1b021e24"
+        },
+        "path_order": [
+          "a.txt",
+          "\u4e2d.txt",
+          "\ud800\udc00.txt",
+          "\ud83d\ude00.txt",
+          "\ufb01.txt",
+          "\uff5e.txt"
+        ]
+      }
+    },
+    {
+      "case_id": "mixed-dirs",
+      "code_point_order_differs": true,
+      "reason": "directory U+1F600 (D83D DE00) sorts before directory U+FF5E",
+      "input": {
+        "identity": {
+          "object_key": "synthetic-mixed-dirs",
+          "object_kind": "file_set"
+        },
+        "material": {
+          "kind": "file_set",
+          "rules": {
+            "redact_paths": false
+          },
+          "files": [
+            {
+              "path_rel": "a.txt",
+              "content_base64": "c3ludGhldGljIG1peGVkLWRpcnMgMDA2MS0wMDJFLTAwNzQtMDA3OC0wMDc0Cg=="
+            },
+            {
+              "path_rel": "\uff5e/inner.txt",
+              "content_base64": "c3ludGhldGljIG1peGVkLWRpcnMgRkY1RS0wMDJGLTAwNjktMDA2RS0wMDZFLTAwNjUtMDA3Mi0wMDJFLTAwNzQtMDA3OC0wMDc0Cg=="
+            },
+            {
+              "path_rel": "\ud83d\ude00/inner.txt",
+              "content_base64": "c3ludGhldGljIG1peGVkLWRpcnMgMUY2MDAtMDAyRi0wMDY5LTAwNkUtMDA2RS0wMDY1LTAwNzItMDAyRS0wMDc0LTAwNzgtMDA3NAo="
+            }
+          ]
+        }
+      },
+      "expected": {
+        "evidence": {
+          "object_key": "synthetic-mixed-dirs",
+          "object_kind": "file_set",
+          "fingerprint": "b928f80f80044f88c43e8afcda874029cb9bb445b5f5c5590b8a00beec0e0a59758e15b596284e7cbfbcb211e63edb263bcf9c4c82742877a96d14bcf50c5518",
+          "bundle_digest": "ecf14731ad83fa5965a41c7bbeeac368d45b340124b322cf634510c3b079446ee60ef03ef23cb25446e547bbbc5e45d432f29254a6867bcbb8e3d20b5e405325",
+          "merkle_root": "3971b137d9e935f89a53955f98316aee1dc1eb618f6472940fa53cdad8d60f70c1fa28ce55ae1854c74fbc07a4e61195a396402f07d8bf817741325e68f07c91",
+          "bundle": {
+            "bundle_version": "v1",
+            "hash_contract": {
+              "contract_id": "hf-contract-v1",
+              "frame": "hf:frame:v1",
+              "canonical_json": "hf:canonical-json:v1",
+              "algorithm": "sha3-512",
+              "encoding": "hex_lower"
+            },
+            "identity": {
+              "object_key": "synthetic-mixed-dirs",
+              "object_kind": "file_set"
+            },
+            "rules": {
+              "path_normalization": "posix_rel_no_dotdot",
+              "follow_symlinks": false,
+              "redact_paths": false,
+              "normalize_line_endings": false,
+              "ordering": "deterministic_sort_v1",
+              "merkle_rule": "dup_last_on_odd"
+            },
+            "items": [
+              {
+                "item_kind": "file",
+                "path_rel": "a.txt",
+                "media_type": "text/plain",
+                "bytes": 46,
+                "sha3_512": "7f90838ae257fa58db41a3d6a3154c4d816425f2c37b45598422325acd1fd656611198d52f8891eec3bab877e48356ab6581ed504f06613178a2fcff2651476d",
+                "leaf_hash": "a3f862343f6ee36b84fd71fdbe1078a69ecb9b56e64f1ba13c752b84056d825216dc98d0b591db8881f43af5a728c3c320ef399f4041a2beda0a8eea0290ac0c"
+              },
+              {
+                "item_kind": "file",
+                "path_rel": "\ud83d\ude00/inner.txt",
+                "media_type": "text/plain",
+                "bytes": 77,
+                "sha3_512": "9835bd2b9c65a88962338397caf1f4dc69da5657b7fa5bdd1addeacad345cf781946a64b4e064a117685533d668c0415a9be01fefcdc0032fb64ede5c0a6468d",
+                "leaf_hash": "39017bdcf573f7a432760f88a3bb468a9bf8494aa54366bf95e12bb1bfa4a9e8e85abe1498da5ffc3e3e756faff95edca796a606559f64435817b459d0f4af52"
+              },
+              {
+                "item_kind": "file",
+                "path_rel": "\uff5e/inner.txt",
+                "media_type": "text/plain",
+                "bytes": 76,
+                "sha3_512": "d382f6a4b4c116f27a8e86a85c1a9707ac6230dc37982ad500cedea9f03e4c48aaa6ff5c44131ca17e49dcafb77eb03d6cdf719d402f6933c88caef3970ea81f",
+                "leaf_hash": "4ec306134244685971ef501275acb028ecd4192e1e6909a5752835344b7ca0d37f62f7ae005d6f6ce6bac999c4ac91c6523b383a1cd5fcd9370db957d1dbd8dd"
+              }
+            ],
+            "merkle": {
+              "leaf_count": 3,
+              "root": "3971b137d9e935f89a53955f98316aee1dc1eb618f6472940fa53cdad8d60f70c1fa28ce55ae1854c74fbc07a4e61195a396402f07d8bf817741325e68f07c91"
+            },
+            "summary": {
+              "item_count": 3,
+              "total_bytes": 199
+            }
+          },
+          "idempotency_key": "f98c7024439e2fc73e9c2f28765ebefcdcb6c907eb92225c51d721f5c542ab537b3ca497fe2b64c3a1d52c573f31b2b0f2dcdeb2382fd279460791eff20577ca"
+        },
+        "path_order": [
+          "a.txt",
+          "\ud83d\ude00/inner.txt",
+          "\uff5e/inner.txt"
+        ]
+      }
+    },
+    {
+      "case_id": "mixed-redacted",
+      "code_point_order_differs": false,
+      "reason": "control: redacted paths sort by hex path_hash",
+      "input": {
+        "identity": {
+          "object_key": "synthetic-mixed",
+          "object_kind": "file_set"
+        },
+        "material": {
+          "kind": "file_set",
+          "rules": {
+            "redact_paths": true
+          },
+          "files": [
+            {
+              "path_rel": "a.txt",
+              "content_base64": "c3ludGhldGljIG1peGVkIDAwNjEtMDAyRS0wMDc0LTAwNzgtMDA3NAo="
+            },
+            {
+              "path_rel": "\u4e2d.txt",
+              "content_base64": "c3ludGhldGljIG1peGVkIDRFMkQtMDAyRS0wMDc0LTAwNzgtMDA3NAo="
+            },
+            {
+              "path_rel": "\ufb01.txt",
+              "content_base64": "c3ludGhldGljIG1peGVkIEZCMDEtMDAyRS0wMDc0LTAwNzgtMDA3NAo="
+            },
+            {
+              "path_rel": "\uff5e.txt",
+              "content_base64": "c3ludGhldGljIG1peGVkIEZGNUUtMDAyRS0wMDc0LTAwNzgtMDA3NAo="
+            },
+            {
+              "path_rel": "\ud800\udc00.txt",
+              "content_base64": "c3ludGhldGljIG1peGVkIDEwMDAwLTAwMkUtMDA3NC0wMDc4LTAwNzQK"
+            },
+            {
+              "path_rel": "\ud83d\ude00.txt",
+              "content_base64": "c3ludGhldGljIG1peGVkIDFGNjAwLTAwMkUtMDA3NC0wMDc4LTAwNzQK"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "evidence": {
+          "object_key": "synthetic-mixed",
+          "object_kind": "file_set",
+          "fingerprint": "446ba95c21c634237c64e6c83655fffda59e90fb43cd0102f878cdcd0df7dcc3d3a0df248602f98d74e3ff2caf98f3ab7c7da2fedfd991594d04470ff878ca35",
+          "bundle_digest": "129be47daeed6ac8071031e2cb8cca1057f884fe5d137006f115e36963e9d20592665da35b97aba4dcbe7ccf143a241a16d084a02a5dbfb75a712d5e88c8b5d6",
+          "merkle_root": "7b08ddd1176885f1b9b265b91e29746a13ba61d361cb61e72d1cc756759594a3eb6ecfa8ed6336426dc2c61bbdf1ab90fa9a0d09a932eca1a02da9361b54e53f",
+          "bundle": {
+            "bundle_version": "v1",
+            "hash_contract": {
+              "contract_id": "hf-contract-v1",
+              "frame": "hf:frame:v1",
+              "canonical_json": "hf:canonical-json:v1",
+              "algorithm": "sha3-512",
+              "encoding": "hex_lower"
+            },
+            "identity": {
+              "object_key": "synthetic-mixed",
+              "object_kind": "file_set"
+            },
+            "rules": {
+              "path_normalization": "posix_rel_no_dotdot",
+              "follow_symlinks": false,
+              "redact_paths": true,
+              "normalize_line_endings": false,
+              "ordering": "deterministic_sort_v1",
+              "merkle_rule": "dup_last_on_odd"
+            },
+            "items": [
+              {
+                "item_kind": "file",
+                "path_hash": "303f9be616d7c42a90a4318c31954163b1e77ed4ce0b671eb84f5ae47204e98d8e63340c87e5a998b9a43a99162055d61ed48774fb6a3d28eda3bda823766835",
+                "media_type": "text/plain",
+                "bytes": 41,
+                "sha3_512": "a6e7966e47b0920883a025060490859738a8d0e34d1d939f61102cb6099d1d157ff951cbf8c7ba1173a1d1208355624e669aeb8736737e842b6e9cced6cfb7d6",
+                "leaf_hash": "b7a36c1424052dc10ccbed1ae8cfeed6623622bd2e7b3a70c4ffcca5c97bce64b09dab0cc1b45358a6cc76c4843b22b9b6f6564e0e340e6ea4e5747d8e70edae"
+              },
+              {
+                "item_kind": "file",
+                "path_hash": "523144f9533455ae7bd81cc45895a9815e35517850d41fd895fcb2a752367da360f358fee7fc44b4768b5fc791177e56f51fb3ac26a772374599fd92ddac815f",
+                "media_type": "text/plain",
+                "bytes": 41,
+                "sha3_512": "2aed3b00456f50b4a299957d1eb4142f535f0343a12b59ea2c13807bbecebcc0aa1666c2f2d484a6c9fb2c24314fab910b8bda3bfe410ef549f6e5dd6b362cf5",
+                "leaf_hash": "c012df5043de661ca8ef52187fa168ac6ed29ee674390b4a0e9bcf31228e05a736782c319a565bf50b3715318ecf6b9cdfbe11bc905ce9461403ad799df777b5"
+              },
+              {
+                "item_kind": "file",
+                "path_hash": "6fe5d617a7aa1899166033048c0969243f6c6af0e913f9024106c68a31d044fac6c56ff74b39117424ed93da6366ad21b4addf308435691e3843792366eab05e",
+                "media_type": "text/plain",
+                "bytes": 42,
+                "sha3_512": "e500e18880116fbda322530ba6edf6ab476319f04e050cc8ecb093347cb7b3213f6dac5f6ba48b64f1c3adfe5ea51bf702680ed1d4952c011163cec3d9c4ffca",
+                "leaf_hash": "f2a5747bf9c44f8dc927b051365d2158f1516bc1fa95931883a94bebd808a4e0f92fb286eedb94563b896686f4cff00f6a41b9132091f72b659107dbfe1fc6e1"
+              },
+              {
+                "item_kind": "file",
+                "path_hash": "866f167297606a4dc366c7ac0f33044f7e6c713d04f61529bbbd9fe4c2fec1ba4b877a2b2b9311bf167cfd0e3bfdb43e9f59279e460764b614c6e32cd08d5bc8",
+                "media_type": "text/plain",
+                "bytes": 41,
+                "sha3_512": "b5c1b7f808c8e361eb405668e09851c9716c8c26a3a39a319b357cbf30fb47361f127613678de4f522cace22c4877611bd777241f959ce9b3aef05f1bf68495e",
+                "leaf_hash": "df9e289e55b57579e9f99fc0ffa515860506318f2271b400a876a9ee9f4969151934a02148f58eae5e1bea39c3bae79b993892fc90fdd2608fe3e10bbc56da66"
+              },
+              {
+                "item_kind": "file",
+                "path_hash": "8901cbd83d4aeb39dee40975021ac3567581f1b229d9f14f7039734de5607d8d7aef024313c29391d3998dc49bb31ed4007960cfa4d919b9de93fa620c655c2f",
+                "media_type": "text/plain",
+                "bytes": 42,
+                "sha3_512": "8db2467be32a48f9ff136c06930701d31036831c9d9eb5731a310726126223b0da13b89937bd8c4ae3dcb4f490f758365dfbd78c7ca5bf5cf6afb9186e8ba8ec",
+                "leaf_hash": "8a53909d9535a044eedc05d2cd1a9a752d3c21f32e3865a5556e2bcd261c24dcbcc946c8a8655f830421652b17e881ad4c60bf25264c922315b067beea994653"
+              },
+              {
+                "item_kind": "file",
+                "path_hash": "f120703f2e6c99badf10d4344916f534e6a0886054de6336d44ad7f714de3441c2116549a3c68c4d734fb0464267fb02b21680e2d0dcc71f405ce6ba43e5a3a7",
+                "media_type": "text/plain",
+                "bytes": 41,
+                "sha3_512": "f90dae69e7d5189cfac17f9b1aa8826fbd949586b4611155d8aca67cafe239771e106d11a28efd131bb7ebc2f646c5d48b986ce2612ba8934fb3ed254c581a11",
+                "leaf_hash": "07b2ed1f97cf48ddfc3312b36b7fb7ce68fa16b4665c9c1eb5ed6811711f1d6f2403029992bf507a8e3ba4aa6f1dabc05f7e92010763b41dc2d00723262fcbc8"
+              }
+            ],
+            "merkle": {
+              "leaf_count": 6,
+              "root": "7b08ddd1176885f1b9b265b91e29746a13ba61d361cb61e72d1cc756759594a3eb6ecfa8ed6336426dc2c61bbdf1ab90fa9a0d09a932eca1a02da9361b54e53f"
+            },
+            "summary": {
+              "item_count": 6,
+              "total_bytes": 248
+            }
+          },
+          "idempotency_key": "bfe466462e8c8e55b8556309822ef822e780594f78731e930b246bfb7f6c0b0e16b730c2dd82a22614458be4a00ca7baebb8fa93961270cb86d3b0d46beccd5e"
+        }
+      }
+    },
+    {
+      "case_id": "mixed-dirs-redacted",
+      "code_point_order_differs": false,
+      "reason": "control: redacted paths sort by hex path_hash",
+      "input": {
+        "identity": {
+          "object_key": "synthetic-mixed-dirs",
+          "object_kind": "file_set"
+        },
+        "material": {
+          "kind": "file_set",
+          "rules": {
+            "redact_paths": true
+          },
+          "files": [
+            {
+              "path_rel": "a.txt",
+              "content_base64": "c3ludGhldGljIG1peGVkLWRpcnMgMDA2MS0wMDJFLTAwNzQtMDA3OC0wMDc0Cg=="
+            },
+            {
+              "path_rel": "\uff5e/inner.txt",
+              "content_base64": "c3ludGhldGljIG1peGVkLWRpcnMgRkY1RS0wMDJGLTAwNjktMDA2RS0wMDZFLTAwNjUtMDA3Mi0wMDJFLTAwNzQtMDA3OC0wMDc0Cg=="
+            },
+            {
+              "path_rel": "\ud83d\ude00/inner.txt",
+              "content_base64": "c3ludGhldGljIG1peGVkLWRpcnMgMUY2MDAtMDAyRi0wMDY5LTAwNkUtMDA2RS0wMDY1LTAwNzItMDAyRS0wMDc0LTAwNzgtMDA3NAo="
+            }
+          ]
+        }
+      },
+      "expected": {
+        "evidence": {
+          "object_key": "synthetic-mixed-dirs",
+          "object_kind": "file_set",
+          "fingerprint": "75547e8e45ff8b423fd5c9c668201893bd42dfaebd46db5c56aeee22e583fe8a0560f59247759f9b2464243b3888b33879c0eb3873b2fd18400afe94842db8d8",
+          "bundle_digest": "a55245c23395df18d53f3a3b5ecbc3503828566867e9846e220c0313a7813cebec0f0ef5d6a69eb37060c069c4823fad1e2d9852fdd5f9ac4a906284857e9202",
+          "merkle_root": "c9af49644949f3dd497a3580d1880dc4e06b45378f3461c2c9ddc74b67e9b9166ba3a3baa79dab24e47336691bc4c9c75c889602c9f559280a5b78494bcc026f",
+          "bundle": {
+            "bundle_version": "v1",
+            "hash_contract": {
+              "contract_id": "hf-contract-v1",
+              "frame": "hf:frame:v1",
+              "canonical_json": "hf:canonical-json:v1",
+              "algorithm": "sha3-512",
+              "encoding": "hex_lower"
+            },
+            "identity": {
+              "object_key": "synthetic-mixed-dirs",
+              "object_kind": "file_set"
+            },
+            "rules": {
+              "path_normalization": "posix_rel_no_dotdot",
+              "follow_symlinks": false,
+              "redact_paths": true,
+              "normalize_line_endings": false,
+              "ordering": "deterministic_sort_v1",
+              "merkle_rule": "dup_last_on_odd"
+            },
+            "items": [
+              {
+                "item_kind": "file",
+                "path_hash": "29e3abdff3c191841ee06292c7222775a1af8c2cd0fa795e60b9af8d6fb73d39e2b357d374318b00cab725d937b28c3c3c8e62be4666a7e91fff67c24e3d3c49",
+                "media_type": "text/plain",
+                "bytes": 77,
+                "sha3_512": "9835bd2b9c65a88962338397caf1f4dc69da5657b7fa5bdd1addeacad345cf781946a64b4e064a117685533d668c0415a9be01fefcdc0032fb64ede5c0a6468d",
+                "leaf_hash": "9163cded6eb0acde2e07abc7dc986739def1e61fc30b386307d040240bda4be9c1f6aa38ff134d020bb602c7a01aa3fbb1097f47ad3006db26f9275141e325e4"
+              },
+              {
+                "item_kind": "file",
+                "path_hash": "2fe7a25fe7516793d5a6ba47de65e873180732793cfecc7563977f136b3f0c9429426bf19101f48a7ca1eb8e695be45f2d745b8720832d525410cf61274f28ab",
+                "media_type": "text/plain",
+                "bytes": 76,
+                "sha3_512": "d382f6a4b4c116f27a8e86a85c1a9707ac6230dc37982ad500cedea9f03e4c48aaa6ff5c44131ca17e49dcafb77eb03d6cdf719d402f6933c88caef3970ea81f",
+                "leaf_hash": "fa42db6cb1e4d759a78c7bd65edd2ba39efa170552383be5e9fb3e5952f3ef09991759a6aba9d15dc6ec86851663145702c5f4301771025f7e033754331c8665"
+              },
+              {
+                "item_kind": "file",
+                "path_hash": "866f167297606a4dc366c7ac0f33044f7e6c713d04f61529bbbd9fe4c2fec1ba4b877a2b2b9311bf167cfd0e3bfdb43e9f59279e460764b614c6e32cd08d5bc8",
+                "media_type": "text/plain",
+                "bytes": 46,
+                "sha3_512": "7f90838ae257fa58db41a3d6a3154c4d816425f2c37b45598422325acd1fd656611198d52f8891eec3bab877e48356ab6581ed504f06613178a2fcff2651476d",
+                "leaf_hash": "ca409edcee86e5b32e97e8648522a2e10022cf923392e20465831f2d1ebcdde90ef999c53c32dde27417dc5a4042186a876463ac28fbd9e618103168e583dc10"
+              }
+            ],
+            "merkle": {
+              "leaf_count": 3,
+              "root": "c9af49644949f3dd497a3580d1880dc4e06b45378f3461c2c9ddc74b67e9b9166ba3a3baa79dab24e47336691bc4c9c75c889602c9f559280a5b78494bcc026f"
+            },
+            "summary": {
+              "item_count": 3,
+              "total_bytes": 199
+            }
+          },
+          "idempotency_key": "00bca3c4af88ca3ccc0fba7ed2ddd81c563fada796e70c45b0c7cb4820727d9075e79506a4510015f667e1d52ce5cb7db1231d011d488db8165c6f0c64ef3120"
+        }
+      }
+    }
+  ]
+}

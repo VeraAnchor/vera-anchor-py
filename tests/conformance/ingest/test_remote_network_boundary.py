@@ -16,6 +16,7 @@ import json
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -364,3 +365,85 @@ def test_local_then_submit_binds_only_the_remote_submission(
         result.remote["receipt"]["hedera_network"]
         == "testnet"
     )
+
+
+@pytest.mark.parametrize("kind", ["file", "file_set"])
+def test_local_then_submit_without_pointer_sends_nothing(
+    kind: str,
+    tmp_path: Path,
+    capture_server: tuple[str, list[dict[str, Any]]],
+) -> None:
+    base_url, requests = capture_server
+
+    root = tmp_path / "input"
+    root.mkdir()
+    (root / "report.txt").write_bytes(b"synthetic report\n")
+
+    material: dict[str, Any] = (
+        {"kind": "file_set", "root_dir": str(root), "rules": {"follow_symlinks": False}}
+        if kind == "file_set"
+        else {"kind": "file", "path": str(root / "report.txt")}
+    )
+
+    # No evidence_pointer: the SDK does not derive one from the path.
+    request = {
+        **_plan_request("testnet"),
+        "identity": {**IDENTITY, "object_kind": kind},
+        "material": material,
+    }
+
+    with pytest.raises(Exception) as excinfo:
+        asyncio.run(
+            execute_ingest_local_then_submit(
+                _config(base_url),
+                ExecuteIngestLocalThenSubmitInput(request=request),
+            )
+        )
+
+    assert getattr(excinfo.value, "code", None) == "EVIDENCE_POINTER_REQUIRED"
+    assert requests == []
+
+
+@pytest.mark.parametrize("kind", ["file", "file_set"])
+def test_local_then_submit_sends_only_the_explicit_pointer(
+    kind: str,
+    tmp_path: Path,
+    capture_server: tuple[str, list[dict[str, Any]]],
+) -> None:
+    base_url, requests = capture_server
+
+    root = tmp_path / "input"
+    root.mkdir()
+    (root / "report.txt").write_bytes(b"synthetic report\n")
+
+    material: dict[str, Any] = (
+        {"kind": "file_set", "root_dir": str(root), "rules": {"follow_symlinks": False}}
+        if kind == "file_set"
+        else {"kind": "file", "path": str(root / "report.txt")}
+    )
+
+    result = asyncio.run(
+        execute_ingest_local_then_submit(
+            _config(base_url),
+            ExecuteIngestLocalThenSubmitInput(
+                request={
+                    **_anchored_request("testnet"),
+                    "identity": {**IDENTITY, "object_kind": kind},
+                    "material": material,
+                },
+            ),
+        )
+    )
+
+    assert len(requests) == 1
+    submit_req = requests[0]
+
+    assert submit_req["url"] == "/v1/ingest/submit"
+    assert submit_req["body"]["evidence_pointer"] == EVIDENCE_POINTER
+    assert result.local.receipt["pointers"] == {
+        "evidence_pointer": EVIDENCE_POINTER,
+    }
+
+    sent = json.dumps(submit_req, ensure_ascii=False)
+    assert str(tmp_path) not in sent
+    assert "file:" not in sent

@@ -13,10 +13,7 @@
 
 from __future__ import annotations
 
-import os
-import re
 from dataclasses import dataclass, fields, is_dataclass
-from pathlib import Path
 from typing import Any, Mapping, NotRequired, TypedDict, cast
 
 from .._js_text import JS_WHITESPACE
@@ -35,9 +32,6 @@ from .validators import (
     parse_ingest_verify_request_v1,
 )
 from .verifier import verify_submitted_ingest_evidence
-
-
-_RE_URL_SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 
 
 IngestProgressHooks = ExecuteHooks
@@ -117,33 +111,11 @@ class ExecuteIngestLocalThenSubmitResult:
     remote: IngestSubmitRemoteResponse
 
 
-def _path_to_file_uri(path_value: str) -> str:
-    abs_path = os.path.abspath(path_value)
-    return Path(abs_path).as_uri()
-
-
-def _normalize_file_pointer(input_value: IngestInput) -> str:
-    explicit = str("" if input_value.evidence_pointer is None else input_value.evidence_pointer).strip(JS_WHITESPACE)
-    if explicit:
-        return explicit
-
-    if input_value.material.kind == "file_set":
-        root_dir = str(input_value.material.root_dir or "").strip(JS_WHITESPACE)
-        if not root_dir:
-            return ""
-        if _RE_URL_SCHEME.match(root_dir):
-            return root_dir
-        return _path_to_file_uri(root_dir)
-
-    if input_value.material.kind == "file":
-        file_path = str(input_value.material.path or "").strip(JS_WHITESPACE)
-        if not file_path:
-            return ""
-        if _RE_URL_SCHEME.match(file_path):
-            return file_path
-        return _path_to_file_uri(file_path)
-
-    return ""
+def _explicit_evidence_pointer(input_value: IngestInput) -> str:
+    # The pointer is the caller's value or absent. It is never derived from
+    # material.path or material.root_dir: a derived file:// URI would put an
+    # absolute local path into the receipt and the submit request.
+    return str("" if input_value.evidence_pointer is None else input_value.evidence_pointer).strip(JS_WHITESPACE)
 
 
 def _to_plain_data(value: Any) -> Any:
@@ -321,7 +293,7 @@ async def execute_ingest_local_only(
         evidence=evidence,
         domain=parsed.domain if parsed.domain is not None else None,
         proof_date=parsed.proof_date if parsed.proof_date is not None else None,
-        evidence_pointer=_normalize_file_pointer(parsed) or None,
+        evidence_pointer=_explicit_evidence_pointer(parsed) or None,
         metadata=parsed.metadata if parsed.metadata is not None else None,
         core=None,
     )
@@ -368,7 +340,7 @@ async def execute_ingest_local_then_submit(
             },
         )
 
-    evidence_pointer = _normalize_file_pointer(parsed)
+    evidence_pointer = _explicit_evidence_pointer(parsed)
     if not evidence_pointer:
         raise _make_error(
             "evidence_pointer_required_for_submit",
