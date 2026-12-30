@@ -26,6 +26,13 @@ All notable changes to `vera-anchor` will be documented here.
 - Ingest receipts and submit requests no longer carry an absolute local path
   unless the caller passes one as `evidence_pointer`.
 
+## [0.4.1] — 2026-12-30
+
+### Fixed
+
+- Fixed a TypeError when verifying Dataset material using a bundle without a receipt.
+- Bundle-only verification now preserves the declared dataset identity and scanning rules, including exclusions and path redaction.
+
 ## [0.3.0] — 2026-12-17
 
 ### Breaking changes

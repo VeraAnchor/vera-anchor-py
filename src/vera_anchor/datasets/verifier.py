@@ -398,12 +398,12 @@ async def verify_dataset_material_against_receipt_or_bundle(
     identity_raw = (
         parsed_receipt["dataset_identity"]
         if parsed_receipt is not None
-        else (parsed_bundle.dataset_identity if parsed_bundle is not None else None)
+        else (parsed_bundle.dataset_identity.to_dict() if parsed_bundle is not None else None)
     )
     rules_raw = (
         parsed_receipt["rules"]
         if parsed_receipt is not None
-        else (parsed_bundle.rules if parsed_bundle is not None else None)
+        else (parsed_bundle.rules.to_dict() if parsed_bundle is not None else None)
     )
 
     if identity_raw is None:
