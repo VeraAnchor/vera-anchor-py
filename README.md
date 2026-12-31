@@ -1,9 +1,13 @@
-````markdown
 # vera-anchor
 
-Local-first Python SDK for deterministic evidence generation, ingest workflows, and dataset anchoring for [Hash Factory](https://hf.veraanchor.com). Part of the [Vera Anchor](https://veraanchor.com) ecosystem.
+Send someone a dataset, and let them check on their own machine that the files they received match the release you announced.
 
-Raw data never leaves your machine. Only derived evidence packages are submitted to Hash Factory when you choose to do so.
+`vera-anchor` is the Python SDK that builds the evidence for that check: a `bundle.json` that lists every file with its hash, and one digest that identifies the release. It runs locally, with no account. If you also want a public record, it can submit the evidence to [Hash Factory](https://hf.veraanchor.com) for registration and anchoring on Hedera. Part of the [Vera Anchor](https://veraanchor.com) ecosystem.
+
+- **Create evidence:** [Quickstart](#quickstart-no-api-key-needed)
+- **Send it to someone:** [Hand the result to someone else](#hand-the-result-to-someone-else)
+- **Check files you received:** use [`vera-anchor-verifier`](https://pypi.org/project/vera-anchor-verifier/) for Python or [`@veraanchor/verifier`](https://www.npmjs.com/package/@veraanchor/verifier) for JavaScript
+- **See both sides, start to finish:** [worked example](https://veraanchor.com/guides/dataset-handoff)
 
 > **License:** Source-available under MIT with Commons Clause.  
 > See https://github.com/VeraAnchor/vera-anchor-py/blob/main/LICENSE.
@@ -11,19 +15,10 @@ Raw data never leaves your machine. Only derived evidence packages are submitted
 ## Installation
 
 ```bash
-pip install vera-anchor
+python -m pip install vera-anchor
 ```
 
 Requires Python 3.10+.
-
-## What it does
-
-`vera-anchor` builds deterministic evidence packages on your machine composed of SHA3-512 hashes, Merkle proofs, bundle manifests, fingerprints, and receipts. It can then optionally submit that evidence to Hash Factory for registration, HCS anchoring, publication, and certificate issuance.
-
-Two operating modes:
-
-- **Local only** — build evidence, inspect it, and keep raw files private. No Hash Factory or Hedera network calls.
-- **Local then submit** — build evidence locally, then submit the derived evidence package to Hash Factory.
 
 ## Quickstart (no API key needed)
 
@@ -31,6 +26,7 @@ Generate a local evidence package for any directory — no account and no networ
 
 ```python
 import asyncio
+import json
 import pathlib
 import tempfile
 
@@ -54,9 +50,14 @@ async def main():
                 version_label="v1",
             ),
             root_dir=str(root),
-            evidence_pointer=f"file://{root}",
             hooks=None,
         )
+    )
+
+    # Save the bundle outside the dataset directory so it does not become part of it.
+    bundle = result.local.evidence.bundle.to_dict()
+    pathlib.Path("bundle.json").write_text(
+        json.dumps(bundle, indent=2) + "\n", encoding="utf-8"
     )
 
     print("merkle_root:  ", result.local.evidence.merkle_root)
@@ -67,7 +68,35 @@ async def main():
 asyncio.run(main())
 ```
 
-Run the same directory twice with the same identity and rules and the deterministic content hashes are identical.
+This writes `bundle.json` to the current directory and prints three identifiers. Run the same directory twice with the same identity and rules and the deterministic content hashes are identical.
+
+## Hand the result to someone else
+
+1. **Send the files and `bundle.json` together.** Any file transfer works.
+2. **Send the reference separately:** the dataset key, the `bundle_digest` and the list of files, through a channel the recipient already trusts. Anyone who can replace the files can also replace a digest that sits next to them.
+3. **The recipient checks the delivery** on their own machine with the MIT-licensed verifier, [`vera-anchor-verifier`](https://pypi.org/project/vera-anchor-verifier/) (Python 3.12+) or [`@veraanchor/verifier`](https://www.npmjs.com/package/@veraanchor/verifier) (Node.js). They need neither this package nor an account.
+
+[Hand someone a dataset they can check without you](https://veraanchor.com/guides/dataset-handoff) shows both sides with commands and expected output, including a changed file, a wrong release and an extra file.
+
+Before you send a bundle, read what is in it: file names, sizes and hashes, but not file contents. Regular files in the directory are included unless your rules exclude them, even hidden ones.
+
+What a recipient can conclude:
+
+- **Integrity:** the files they check match the bundle.
+- **Expected release:** the bundle is the one you announced, but only if they compare it with the digest you sent separately.
+- **Not covered by default:** whether the folder contains extra files. The verifier reads only the files the recipient lists; the worked example adds a folder check.
+- **Not established:** that the data is true, who created or owns it, or when it existed. Local evidence carries no independent time.
+
+## What it does
+
+`vera-anchor` builds deterministic evidence packages on your machine composed of SHA3-512 hashes, Merkle proofs, bundle manifests, fingerprints, and receipts. It can then optionally submit that evidence to Hash Factory for registration, HCS anchoring, publication, and certificate issuance.
+
+Two operating modes:
+
+- **Local only** — build evidence, inspect it, and keep raw files private. No Hash Factory or Hedera network calls.
+- **Local then submit** — build evidence locally, then submit the derived evidence package to Hash Factory.
+
+Submitting sends the derived evidence, not your files: file names, sizes and hashes, plus the metadata and evidence pointer you provide. Planning an ingest anchor is different: `plan_ingest_remote` sends the request you pass it, including local paths and any inline `text` or `json` material.
 
 ## Dataset flow
 
@@ -123,6 +152,8 @@ async def main():
 
 asyncio.run(main())
 ```
+
+`evidence_pointer` is optional here and required when you submit. It is stored in the receipt and is part of `receipt_id`, so pass only a value you are willing to share; a `file://` URI of a local path discloses that path.
 
 A local hash-only receipt does not contain `hedera_network`. The resulting evidence can later be submitted to testnet or mainnet without changing its dataset fingerprint, bundle digest, Merkle root, or evidence idempotency key.
 
@@ -518,7 +549,7 @@ This lets identical canonical content retain the same deterministic evidence acr
 
 ## Example scripts
 
-The package includes runnable example scripts:
+Runnable example scripts are in the [GitHub repository](https://github.com/VeraAnchor/vera-anchor-py/tree/main/scripts). They are not part of the installed package, so run them from a checkout:
 
 | Script | Description |
 |---|---|
@@ -653,4 +684,3 @@ Hash Factory is the web interface where users onboard, manage evidence packages,
 ## License
 
 Source-available under the MIT License with Commons Clause. Commercial resale of the software itself is restricted. See https://github.com/VeraAnchor/vera-anchor-py/blob/main/LICENSE.
-````
